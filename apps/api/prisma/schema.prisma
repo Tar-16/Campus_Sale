@@ -1,0 +1,264 @@
+// =============================================================================
+// Campus Sale – Prisma schema
+//
+// Source of truth for order states: docs/order-state-machine.md
+//
+// Global conventions
+//  - MONEY is always an INTEGER number of PAISE (1 INR = 100 paise). Never a
+//    float/decimal. Every money column is named `*_paise`. Positive-amount CHECK
+//    constraints live in the raw SQL migration (Prisma cannot express CHECKs).
+//  - Primary keys are UUIDs generated client-side by Prisma (`uuid()`).
+//  - Table/column names are snake_case in the DB via @@map / @map.
+//  - Some constraints Prisma cannot model (partial unique index, CHECKs,
+//    append-only trigger). They live in
+//    prisma/migrations/20260101000000_init/migration.sql and are referenced
+//    below as "[raw SQL]". Do NOT delete them when regenerating migrations.
+//  - No business logic here: the state machine's legal TRANSITIONS are enforced
+//    by application code later; this schema only guarantees the states exist and
+//    that a few invariants cannot be violated no matter what the app does.
+// =============================================================================
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+  // Prisma 7: the connection URL is configured in prisma.config.ts.
+}
+
+// -----------------------------------------------------------------------------
+// Enums
+// -----------------------------------------------------------------------------
+
+/// Order lifecycle states, exactly as named in docs/order-state-machine.md.
+/// Terminal: completed, refunded, expired, cancelled, no_show.
+/// Active (non-terminal): pending_payment, paid_held, disputed, reserved.
+/// ESCROW uses: pending_payment, paid_held, disputed, completed, refunded, expired, cancelled.
+/// CASH   uses: reserved, completed, cancelled, no_show.
+/// (The ESCROW/CASH split is enforced by a CHECK in the [raw SQL] migration.)
+enum OrderStatus {
+  pending_payment // ESCROW: created, awaiting payment webhook; listing is reserved
+  paid_held // ESCROW: payment captured, funds held by platform until handover
+  disputed // ESCROW only: buyer raised a dispute; admin decides refunded/completed
+  reserved // CASH: meetup agreed; listing reserved; no money handled by platform
+  completed // terminal: handover confirmed (or auto-released / admin decision)
+  refunded // terminal: escrow money returned to buyer
+  expired // terminal: ESCROW payment timeout
+  cancelled // terminal: buyer/seller cancelled
+  no_show // terminal: CASH no-show or reservation timeout
+}
+
+/// How the buyer pays. Fixed at order creation.
+enum PaymentMode {
+  ESCROW // platform holds funds until handover is confirmed
+  CASH // paid in person; platform never touches the money
+}
+
+/// Listing visibility/availability. A listing is held while it has an active order.
+enum ListingStatus {
+  ACTIVE // visible and purchasable
+  RESERVED // has an active order (denormalised convenience; the partial unique index is the real guard)
+  SOLD // an order completed
+  REMOVED // seller withdrew or admin removed it
+}
+
+enum UserRole {
+  STUDENT
+  ADMIN // can decide disputes
+}
+
+/// Ledger accounts. Every money movement is a pair of DEBIT/CREDIT lines.
+enum LedgerAccount {
+  BUYER // external: money paid in by the buyer / refunded back
+  ESCROW_HELD // platform liability: funds captured but not yet released
+  SELLER_PAYABLE // platform liability: funds owed/released to the seller
+  PLATFORM_REVENUE // platform fee income
+}
+
+enum LedgerDirection {
+  DEBIT
+  CREDIT
+}
+
+/// Why the ledger line exists (informational; amounts/direction are authoritative).
+enum LedgerEntryType {
+  PAYMENT_CAPTURED // buyer -> escrow
+  RELEASE_TO_SELLER // escrow -> seller (on completed)
+  PLATFORM_FEE // escrow -> platform revenue
+  REFUND_TO_BUYER // escrow -> buyer (on refunded)
+  ADJUSTMENT // manual correction, always as a NEW row, never an edit
+}
+
+// -----------------------------------------------------------------------------
+// users: students and admins who can list, buy, and (admins) decide disputes.
+// -----------------------------------------------------------------------------
+model User {
+  id        String   @id @default(uuid()) @db.Uuid
+  /// Unique so one person = one account. Expected to be a campus email.
+  email     String   @unique
+  name      String
+  role      UserRole @default(STUDENT)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  listings     Listing[]
+  buyerOrders  Order[]   @relation("OrderBuyer")
+  sellerOrders Order[]   @relation("OrderSeller")
+
+  @@map("users")
+}
+
+// -----------------------------------------------------------------------------
+// listings: an item for sale by one seller. Price in paise.
+// -----------------------------------------------------------------------------
+model Listing {
+  id          String        @id @default(uuid()) @db.Uuid
+  sellerId    String        @map("seller_id") @db.Uuid
+  title       String
+  description String
+  /// Asking price in paise (integer). CHECK (price_paise > 0) in [raw SQL].
+  pricePaise  Int           @map("price_paise")
+  status      ListingStatus @default(ACTIVE)
+  createdAt   DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  seller User    @relation(fields: [sellerId], references: [id])
+  orders Order[]
+
+  @@index([sellerId])
+  @@index([status])
+  @@map("listings")
+}
+
+// -----------------------------------------------------------------------------
+// orders: one buyer's purchase attempt of one listing.
+//
+// Constraints:
+//  * UNIQUE INDEX orders_one_active_order_per_listing ON orders(listing_id)
+//    WHERE status IN ('pending_payment','paid_held','disputed','reserved')
+//    -> at most ONE active (non-terminal) order per listing, enforced by the
+//       database so two buyers racing for the same item cannot both succeed.
+//       Terminal orders (expired/cancelled/...) free the listing for a new order.
+//       [raw SQL] – Prisma cannot declare partial indexes.
+//  * CHECK payment_mode vs status: CASH orders can never be
+//    pending_payment/paid_held/disputed/refunded/expired; ESCROW orders can never
+//    be reserved/no_show. [raw SQL]
+//  * CHECK amount_paise > 0, buyer <> seller. [raw SQL]
+//  * Cash disclaimer acceptance (both sides, with timestamp) must be present
+//    before status can be `reserved` -> CHECK in [raw SQL].
+// -----------------------------------------------------------------------------
+model Order {
+  id          String      @id @default(uuid()) @db.Uuid
+  listingId   String      @map("listing_id") @db.Uuid
+  buyerId     String      @map("buyer_id") @db.Uuid
+  sellerId    String      @map("seller_id") @db.Uuid
+  status      OrderStatus
+  paymentMode PaymentMode @map("payment_mode")
+
+  /// Price snapshot taken at order time (paise), so later listing edits cannot
+  /// change what the buyer agreed to pay.
+  amountPaise Int @map("amount_paise")
+
+  /// Cash path only: when each party accepted the "platform does not mediate
+  /// cash orders" disclaimer. Both must be set before moving to `reserved`.
+  buyerDisclaimerAcceptedAt  DateTime? @map("buyer_disclaimer_accepted_at") @db.Timestamptz(3)
+  sellerDisclaimerAcceptedAt DateTime? @map("seller_disclaimer_accepted_at") @db.Timestamptz(3)
+
+  /// Handover confirmation (OTP/QR for escrow, in-person confirm for cash).
+  /// Both sides must confirm before `completed` via the normal path.
+  buyerConfirmedAt  DateTime? @map("buyer_confirmed_at") @db.Timestamptz(3)
+  sellerConfirmedAt DateTime? @map("seller_confirmed_at") @db.Timestamptz(3)
+
+  /// Deadlines driving timeout transitions. Values come from config, not hardcoded:
+  ///  expiresAt            -> pending_payment timeout / cash reservation timeout
+  ///  disputeDeadlineAt    -> end of dispute window; after it paid_held auto-releases
+  expiresAt         DateTime? @map("expires_at") @db.Timestamptz(3)
+  disputeDeadlineAt DateTime? @map("dispute_deadline_at") @db.Timestamptz(3)
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  listing       Listing        @relation(fields: [listingId], references: [id])
+  buyer         User           @relation("OrderBuyer", fields: [buyerId], references: [id])
+  seller        User           @relation("OrderSeller", fields: [sellerId], references: [id])
+  ledgerEntries LedgerEntry[]
+  webhookEvents WebhookEvent[]
+
+  // Plain (non-unique) indexes; the partial UNIQUE index is in the [raw SQL] migration.
+  @@index([listingId])
+  @@index([buyerId])
+  @@index([sellerId])
+  // Supports timeout sweepers: "find active orders past their deadline".
+  @@index([status, expiresAt])
+  @@map("orders")
+}
+
+// -----------------------------------------------------------------------------
+// webhook_events: every payment-provider webhook we receive, stored for
+// idempotency and audit.
+//
+// Constraint: UNIQUE (provider, provider_event_id). Providers retry webhooks;
+// inserting the same event twice fails, so the handler can safely treat a unique
+// violation as "already processed" and never capture a payment twice.
+// (Scoped by provider so two providers' ids can't collide.)
+// -----------------------------------------------------------------------------
+model WebhookEvent {
+  id              String    @id @default(uuid()) @db.Uuid
+  /// Payment provider name, e.g. "razorpay".
+  provider        String
+  /// The provider's own unique event id (idempotency key).
+  providerEventId String    @map("provider_event_id")
+  eventType       String    @map("event_type")
+  /// Order this event relates to, if resolvable.
+  orderId         String?   @map("order_id") @db.Uuid
+  /// Raw payload as received, for audit/replay.
+  payload         Json
+  receivedAt      DateTime  @default(now()) @map("received_at") @db.Timestamptz(3)
+  /// Null until the event has been fully handled; lets us retry failures.
+  processedAt     DateTime? @map("processed_at") @db.Timestamptz(3)
+
+  order Order? @relation(fields: [orderId], references: [id])
+
+  @@unique([provider, providerEventId], name: "webhook_events_provider_event_id_key")
+  @@index([orderId])
+  @@map("webhook_events")
+}
+
+// -----------------------------------------------------------------------------
+// ledger_entries: APPEND-ONLY double-entry money log (paise).
+//
+// Rules:
+//  * Rows are only ever INSERTed. A trigger in the [raw SQL] migration rejects
+//    UPDATE, DELETE and TRUNCATE. Corrections are new rows (e.g. a reversal that
+//    points at the original via reverses_entry_id), never edits.
+//  * amount_paise is always > 0 (CHECK); direction says DEBIT or CREDIT.
+//  * For each (order_id, group_id) the debits must equal the credits; that
+//    balance check is application/business logic and comes later.
+//  * idempotency_key is UNIQUE so retried jobs cannot post the same movement twice.
+//  * No updated_at column on purpose: rows never change.
+// -----------------------------------------------------------------------------
+model LedgerEntry {
+  id              String          @id @default(uuid()) @db.Uuid
+  orderId         String          @map("order_id") @db.Uuid
+  /// Groups the DEBIT and CREDIT lines of one movement so they can be balanced.
+  groupId         String          @map("group_id") @db.Uuid
+  entryType       LedgerEntryType @map("entry_type")
+  account         LedgerAccount
+  direction       LedgerDirection
+  amountPaise     Int             @map("amount_paise")
+  /// Dedupe key, e.g. "order:<id>:release". UNIQUE.
+  idempotencyKey  String          @unique @map("idempotency_key")
+  /// Set on a correcting entry to point at the entry it reverses.
+  reversesEntryId String?         @map("reverses_entry_id") @db.Uuid
+  createdAt       DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  order      Order         @relation(fields: [orderId], references: [id])
+  reverses   LedgerEntry?  @relation("LedgerReversal", fields: [reversesEntryId], references: [id])
+  reversedBy LedgerEntry[] @relation("LedgerReversal")
+
+  @@index([orderId])
+  @@index([groupId])
+  @@map("ledger_entries")
+}

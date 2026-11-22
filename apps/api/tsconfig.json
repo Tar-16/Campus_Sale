@@ -1,0 +1,5 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": { "outDir": "dist", "rootDir": ".", "types": ["node"], "noEmit": false },
+  "include": ["src", "prisma.config.ts", "vitest.config.ts"]
+}
