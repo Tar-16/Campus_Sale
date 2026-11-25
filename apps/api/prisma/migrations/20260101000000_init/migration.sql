@@ -41,6 +41,8 @@ CREATE TABLE "listings" (
     "title" TEXT NOT NULL,
     "description" TEXT NOT NULL,
     "price_paise" INTEGER NOT NULL,
+    "cash_enabled" BOOLEAN NOT NULL DEFAULT false,
+    "cash_disclaimer_accepted_at" TIMESTAMPTZ(3),
     "status" "ListingStatus" NOT NULL DEFAULT 'ACTIVE',
     "created_at" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updated_at" TIMESTAMPTZ(3) NOT NULL,
@@ -155,58 +157,3 @@ ALTER TABLE "ledger_entries" ADD CONSTRAINT "ledger_entries_order_id_fkey" FOREI
 
 -- AddForeignKey
 ALTER TABLE "ledger_entries" ADD CONSTRAINT "ledger_entries_reverses_entry_id_fkey" FOREIGN KEY ("reverses_entry_id") REFERENCES "ledger_entries"("id") ON DELETE SET NULL ON UPDATE CASCADE;
-
-
--- =============================================================================
--- [raw SQL] Constraints Prisma cannot express. Hand-written; keep when
--- regenerating. Everything above this line is generated from schema.prisma.
--- =============================================================================
-
--- Money is integer paise and always positive.
-ALTER TABLE "listings"       ADD CONSTRAINT "listings_price_paise_positive"  CHECK ("price_paise" > 0);
-ALTER TABLE "orders"         ADD CONSTRAINT "orders_amount_paise_positive"   CHECK ("amount_paise" > 0);
-ALTER TABLE "ledger_entries" ADD CONSTRAINT "ledger_amount_paise_positive"   CHECK ("amount_paise" > 0);
-
--- A user cannot buy their own listing.
-ALTER TABLE "orders" ADD CONSTRAINT "orders_buyer_not_seller" CHECK ("buyer_id" <> "seller_id");
-
--- At most ONE active (non-terminal) order per listing. Terminal states
--- (completed, refunded, expired, cancelled, no_show) are excluded so the listing
--- can be re-ordered after a cancellation/expiry/refund.
-CREATE UNIQUE INDEX "orders_one_active_order_per_listing"
-  ON "orders" ("listing_id")
-  WHERE "status" IN ('pending_payment', 'paid_held', 'disputed', 'reserved');
-
--- payment_mode <-> status compatibility (docs/order-state-machine.md).
--- CASH has no escrow states and no disputes; ESCROW has no reserved/no_show.
-ALTER TABLE "orders" ADD CONSTRAINT "orders_status_matches_payment_mode" CHECK (
-  CASE "payment_mode"
-    WHEN 'ESCROW' THEN "status" IN ('pending_payment','paid_held','disputed','completed','refunded','expired','cancelled')
-    WHEN 'CASH'   THEN "status" IN ('reserved','completed','cancelled','no_show')
-  END
-);
-
--- Cash orders must have both disclaimer acceptances (with timestamp) before
--- they can be in any state past creation (reserved, completed, no_show).
--- 'cancelled' is allowed without them (cancel before accepting).
-ALTER TABLE "orders" ADD CONSTRAINT "orders_cash_disclaimer_before_reserved" CHECK (
-  "payment_mode" <> 'CASH'
-  OR "status" = 'cancelled'
-  OR ("buyer_disclaimer_accepted_at" IS NOT NULL AND "seller_disclaimer_accepted_at" IS NOT NULL)
-);
-
--- ledger_entries is APPEND-ONLY: reject UPDATE, DELETE and TRUNCATE.
-CREATE FUNCTION "ledger_entries_reject_mutation"() RETURNS trigger
-LANGUAGE plpgsql AS $$
-BEGIN
-  RAISE EXCEPTION 'ledger_entries is append-only: % is not allowed', TG_OP;
-END;
-$$;
-
-CREATE TRIGGER "ledger_entries_no_update_delete"
-  BEFORE UPDATE OR DELETE ON "ledger_entries"
-  FOR EACH ROW EXECUTE FUNCTION "ledger_entries_reject_mutation"();
-
-CREATE TRIGGER "ledger_entries_no_truncate"
-  BEFORE TRUNCATE ON "ledger_entries"
-  FOR EACH STATEMENT EXECUTE FUNCTION "ledger_entries_reject_mutation"();

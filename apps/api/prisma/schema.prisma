@@ -10,9 +10,11 @@
 //  - Primary keys are UUIDs generated client-side by Prisma (`uuid()`).
 //  - Table/column names are snake_case in the DB via @@map / @map.
 //  - Some constraints Prisma cannot model (partial unique index, CHECKs,
-//    append-only trigger). They live in
-//    prisma/migrations/20260101000000_init/migration.sql and are referenced
-//    below as "[raw SQL]". Do NOT delete them when regenerating migrations.
+//    append-only trigger). They live ONLY in the hand-written migration
+//    prisma/migrations/20260102000000_invariants/migration.sql and are referenced
+//    below as "[raw SQL]". The init migration is purely what Prisma generates
+//    from this file; never put hand-written SQL in it. Do NOT delete the
+//    invariants migration, and add any new hand-written SQL as a later migration.
 //  - No business logic here: the state machine's legal TRANSITIONS are enforced
 //    by application code later; this schema only guarantees the states exist and
 //    that a few invariants cannot be violated no matter what the app does.
@@ -97,6 +99,8 @@ enum LedgerEntryType {
 model User {
   id        String   @id @default(uuid()) @db.Uuid
   /// Unique so one person = one account. Expected to be a campus email.
+  /// Must be stored lowercase so uniqueness is case-insensitive in practice:
+  /// CHECK (email = lower(email)) in [raw SQL]. Callers must lowercase before insert.
   email     String   @unique
   name      String
   role      UserRole @default(STUDENT)
@@ -114,15 +118,22 @@ model User {
 // listings: an item for sale by one seller. Price in paise.
 // -----------------------------------------------------------------------------
 model Listing {
-  id          String        @id @default(uuid()) @db.Uuid
-  sellerId    String        @map("seller_id") @db.Uuid
-  title       String
-  description String
+  id                       String        @id @default(uuid()) @db.Uuid
+  sellerId                 String        @map("seller_id") @db.Uuid
+  title                    String
+  description              String
   /// Asking price in paise (integer). CHECK (price_paise > 0) in [raw SQL].
-  pricePaise  Int           @map("price_paise")
-  status      ListingStatus @default(ACTIVE)
-  createdAt   DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt   DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+  pricePaise               Int           @map("price_paise")
+  /// Seller opts in to in-person CASH orders for this listing. Off by default
+  /// (ESCROW only). Turning it on requires the seller's disclaimer acceptance:
+  /// CHECK (NOT cash_enabled OR cash_disclaimer_accepted_at IS NOT NULL) in [raw SQL].
+  cashEnabled              Boolean       @default(false) @map("cash_enabled")
+  /// When the seller accepted the "platform does not mediate cash orders"
+  /// disclaimer for this listing. Null until accepted; required if cash_enabled.
+  cashDisclaimerAcceptedAt DateTime?     @map("cash_disclaimer_accepted_at") @db.Timestamptz(3)
+  status                   ListingStatus @default(ACTIVE)
+  createdAt                DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt                DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   seller User    @relation(fields: [sellerId], references: [id])
   orders Order[]
