@@ -1,6 +1,6 @@
 import type { Config } from '../config.js';
 import type { Db } from '../db.js';
-import { generateRefreshToken, hmac } from './crypto.js';
+import { generateRefreshToken, hmac, openForToken, sealForToken } from './crypto.js';
 import { AuthError } from './errors.js';
 import { signAccessToken } from './jwt.js';
 
@@ -43,18 +43,50 @@ export class SessionService {
   }
 
   /**
+   * If `rawToken` was rotated moments ago and its grace window is still open,
+   * hand back the SAME replacement it was rotated into.
+   *
+   * A client that fires two refreshes at once, or retries one whose response was
+   * lost, would otherwise present a token we have already revoked and be treated
+   * as an attacker. The replacement is stored sealed under a key derived from
+   * the raw token (see sealForToken), so only the holder of the cookie can open
+   * it: the row itself keeps no usable token.
+   */
+  private openGrace(
+    row: { graceToken: string | null; graceUntil: Date | null },
+    rawToken: string,
+  ): string | null {
+    if (!row.graceToken || !row.graceUntil) return null;
+    if (row.graceUntil.getTime() <= Date.now()) return null;
+    return openForToken(this.config.hashSecret, rawToken, row.graceToken);
+  }
+
+  /**
    * Rotate: the presented token is revoked and replaced by a fresh one.
    * Presenting an already-revoked token means it leaked or was replayed, so every
-   * token the user holds is revoked and they must log in again.
+   * token the user holds is revoked and they must log in again -- unless the
+   * grace window above explains it as a duplicate or retried request.
    */
   async rotate(rawToken: string) {
+    const tokenHash = this.hash(rawToken);
     const row = await this.db.refreshToken.findUnique({
-      where: { tokenHash: this.hash(rawToken) },
+      where: { tokenHash },
       include: { user: true },
     });
     if (!row) throw new AuthError('refresh_invalid', 401);
 
+    const accessFor = (user: SessionUser) =>
+      signAccessToken(this.config, { userId: user.id, role: user.role });
+
     if (row.revokedAt) {
+      const replacement = this.openGrace(row, rawToken);
+      if (replacement) {
+        return {
+          accessToken: await accessFor(row.user),
+          refreshToken: replacement,
+          user: row.user,
+        };
+      }
       await this.revokeAllForUser(row.userId);
       throw new AuthError('refresh_reused', 401);
     }
@@ -77,19 +109,38 @@ export class SessionService {
           expiresAt: this.refreshExpiry(),
         },
       });
-      await tx.refreshToken.update({ where: { id: row.id }, data: { replacedById: newId } });
+      // The link and the sealed replacement are written together, AFTER the
+      // replacement row exists: a CHECK rejects a grace blob on a token that has
+      // no successor yet (see the refresh-grace invariants migration).
+      await tx.refreshToken.update({
+        where: { id: row.id },
+        data: {
+          replacedById: newId,
+          graceToken: sealForToken(this.config.hashSecret, rawToken, newToken),
+          graceUntil: new Date(Date.now() + this.config.refresh.graceSeconds * 1000),
+        },
+      });
       return true;
     });
+
     if (!claimed) {
-      await this.revokeAllForUser(row.userId); // lost the race => treat as reuse
+      // Another request revoked it first. That request has sealed its own
+      // replacement, so re-read the row and follow the grace path rather than
+      // punishing a client that merely raced with itself.
+      const fresh = await this.db.refreshToken.findUnique({ where: { tokenHash } });
+      const replacement = fresh && this.openGrace(fresh, rawToken);
+      if (replacement) {
+        return {
+          accessToken: await accessFor(row.user),
+          refreshToken: replacement,
+          user: row.user,
+        };
+      }
+      await this.revokeAllForUser(row.userId);
       throw new AuthError('refresh_reused', 401);
     }
 
-    const accessToken = await signAccessToken(this.config, {
-      userId: row.user.id,
-      role: row.user.role,
-    });
-    return { accessToken, refreshToken: newToken, user: row.user };
+    return { accessToken: await accessFor(row.user), refreshToken: newToken, user: row.user };
   }
 
   /** Logout: revoke just the presented token (idempotent). */
@@ -100,10 +151,24 @@ export class SessionService {
     });
   }
 
+  /**
+   * Revoke every live token the user holds, and close any open grace window so a
+   * sealed replacement cannot be handed out after a logout-everywhere or a
+   * detected replay.
+   */
   async revokeAllForUser(userId: string): Promise<void> {
-    await this.db.refreshToken.updateMany({
-      where: { userId, revokedAt: null },
-      data: { revokedAt: new Date() },
-    });
+    await this.db.$transaction([
+      this.db.refreshToken.updateMany({
+        where: { userId, revokedAt: null },
+        data: { revokedAt: new Date() },
+      }),
+      // Scrub every sealed blob, open window or not: after a replay or a
+      // logout-everywhere there is nothing left to hand back, and no stale
+      // ciphertext sits in the table.
+      this.db.refreshToken.updateMany({
+        where: { userId, graceToken: { not: null } },
+        data: { graceToken: null, graceUntil: null },
+      }),
+    ]);
   }
 }

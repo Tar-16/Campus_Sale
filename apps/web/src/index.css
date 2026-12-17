@@ -1,0 +1,25 @@
+@import 'tailwindcss';
+
+/* One accent and a neutral ramp, so the shell already looks like a product
+   rather than default Tailwind blue everywhere. */
+@theme {
+  --color-brand-50: oklch(0.97 0.02 165);
+  --color-brand-100: oklch(0.94 0.04 165);
+  --color-brand-500: oklch(0.63 0.13 165);
+  --color-brand-600: oklch(0.55 0.12 165);
+  --color-brand-700: oklch(0.46 0.1 165);
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+/* Respect the OS setting for people who ask for less motion. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

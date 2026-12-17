@@ -36,10 +36,21 @@ const schema = z.object({
   AUTH_HASH_SECRET: z.string().min(32, 'AUTH_HASH_SECRET must be at least 32 characters'),
   ACCESS_TOKEN_TTL_MINUTES: z.coerce.number().int().positive().default(15),
   REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().positive().default(7),
+  // How long a just-rotated refresh token may be presented again and still get
+  // the same replacement back, instead of counting as a replay. Covers duplicate
+  // or retried refreshes from one client; keep it short.
+  REFRESH_GRACE_SECONDS: z.coerce.number().int().nonnegative().default(30),
 
   // Per-IP limit for all /auth routes (fixed window).
   RATE_LIMIT_WINDOW_SECONDS: z.coerce.number().int().positive().default(60),
   RATE_LIMIT_MAX_REQUESTS: z.coerce.number().int().positive().default(30),
+
+  // Payments. "mock" is the one-day build's fake provider (see docs/DEFERRED.md);
+  // a real provider is added later behind the same interface.
+  PAYMENT_PROVIDER: z.enum(['mock', 'razorpay']).default('mock'),
+  // Signs the mock provider's webhook payloads, so the webhook endpoint verifies
+  // signatures in development exactly as it will in production.
+  MOCK_WEBHOOK_SECRET: z.string().min(16, 'MOCK_WEBHOOK_SECRET must be at least 16 characters'),
 
   SMTP_HOST: z.string().default('localhost'),
   // Host port of the local Mailpit (see docker-compose.yml).
@@ -57,7 +68,8 @@ export interface Config {
   otp: { ttlMinutes: number; maxAttempts: number; resendCooldownSeconds: number };
   jwt: { secret: string; accessTtlMinutes: number };
   hashSecret: string;
-  refresh: { ttlDays: number };
+  refresh: { ttlDays: number; graceSeconds: number };
+  payments: { provider: 'mock' | 'razorpay'; mockWebhookSecret: string };
   cookie: {
     name: string;
     /**
@@ -94,7 +106,8 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     },
     jwt: { secret: e.JWT_SECRET, accessTtlMinutes: e.ACCESS_TOKEN_TTL_MINUTES },
     hashSecret: e.AUTH_HASH_SECRET,
-    refresh: { ttlDays: e.REFRESH_TOKEN_TTL_DAYS },
+    refresh: { ttlDays: e.REFRESH_TOKEN_TTL_DAYS, graceSeconds: e.REFRESH_GRACE_SECONDS },
+    payments: { provider: e.PAYMENT_PROVIDER, mockWebhookSecret: e.MOCK_WEBHOOK_SECRET },
     cookie: { name: 'refresh_token', secure: e.NODE_ENV === 'production', sameSite: 'lax' },
     rateLimit: {
       windowSeconds: e.RATE_LIMIT_WINDOW_SECONDS,
