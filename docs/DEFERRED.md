@@ -1,0 +1,84 @@
+# Deferred features
+
+Features cut or simplified to finish the campus resale marketplace in one day (December 2026).
+Each item says what was planned, what the one-day build does instead, and what implementing it properly involves.
+
+Tick an item off when it is done, and add a short note or link to the commit.
+
+---
+
+## Payments and money
+
+- [ ] **Razorpay test-mode checkout (replace the mock provider)**
+  - *One-day build:* a `MockPaymentProvider` marks orders as paid through a fake checkout page and a signed mock webhook.
+  - *To do:* sign up for Razorpay, switch to Test Mode, add `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` and `RAZORPAY_WEBHOOK_SECRET` to config, write `RazorpayProvider` implementing the same `PaymentProvider` interface (create order, verify checkout signature, verify webhook signature, refund), open Razorpay Checkout on the frontend, and select the provider with `PAYMENT_PROVIDER=razorpay`. The order, ledger and webhook-dedupe code should not need to change; if it does, the interface leaked.
+
+- [ ] **Real escrow payouts with Razorpay Route**
+  - *Planned:* hold the seller's share as a Route transfer with `on_hold: true`, release it on handover.
+  - *One-day build:* escrow hold and release live only in our ledger; the payout is simulated behind `PaymentProvider`.
+  - *To do:* check whether Route is enabled on the test account (it may need Razorpay support to activate), add linked accounts for sellers, create transfers from captured payments, release or reverse them from the order transitions. Keep the ledger as the source of truth.
+
+- [ ] **Webhooks working locally**
+  - *One-day build:* payment confirmed by verifying the checkout signature on the server; the webhook endpoint exists and is tested, but Razorpay can't reach localhost.
+  - *To do:* expose the API with a tunnel (for example ngrok or Cloudflare Tunnel), register the webhook URL in the Razorpay test dashboard, and test real deliveries and retries.
+
+- [ ] **Seller payout requests and bank details**
+  - *To do:* let sellers withdraw their ledger balance, with a payout state machine (requested, processing, paid, failed).
+
+## Search and discovery
+
+- [ ] **Meilisearch (or Elasticsearch)**
+  - *One-day build:* Postgres full-text search with `pg_trgm`.
+  - *To do:* sync listings to Meilisearch through a background job, compare relevance with Postgres search, and write an ADR on why you switched (or didn't).
+
+- [ ] **"Notify me" alerts**
+  - *Planned:* buyers save a search ("used cycle under ₹3000") and get notified when a matching listing appears.
+  - *To do:* saved searches table, a job that matches new listings against saved searches, notification delivery.
+
+- [ ] **Automatic expiry of listings past their "sell by" date**
+  - *One-day build:* `sell_by` is stored and shown, but nothing acts on it.
+  - *To do:* a scheduled job that marks expired listings and notifies the seller.
+
+## Marketplace features
+
+- [ ] **Semester-start handoff mode:** a seniors-to-juniors flow for books and hostel gear at the start of a semester.
+- [ ] **Bundles:** one listing for several items ("my whole first-year kit"), with a bundle price.
+- [ ] **Wanted board:** buyers post what they need, sellers respond with listings.
+- [ ] **QR code handover**
+  - *One-day build:* a 6-digit handover code only.
+  - *To do:* show the code as a QR the seller scans with their phone camera.
+
+## Trust and safety
+
+- [ ] **Trust score:** a per-user score from completed orders, reviews, disputes and reports, shown on profiles.
+- [ ] **Duplicate-listing detection:** flag near-identical listings (similar title, images or description) from the same or different users.
+- [ ] **Suspicious-account flagging:** automatic flags for patterns such as many cancellations, many reports or many no-shows.
+
+## Chat and notifications
+
+- [ ] **Typing indicators and read receipts** in chat.
+- [ ] **Image messages** in chat.
+- [ ] **Email notifications** for important events (payment received, dispute opened), not only in-app ones.
+
+## Infrastructure and quality
+
+- [ ] **Cloud image storage**
+  - *One-day build:* images stored on local disk behind `StorageProvider`.
+  - *To do:* a Cloudinary or S3-compatible implementation with signed uploads and resizing.
+
+- [ ] **Real email provider**
+  - *One-day build:* Mailpit in development behind `EmailSender`.
+  - *To do:* an implementation for a real provider (for example Resend) for a deployed demo.
+
+- [ ] **Load test with k6**
+  - *To do:* a script for the concurrent-buy scenario, with a result like "N concurrent buyers on one listing, zero double orders, p95 latency X ms". Put the numbers in the README and on the resume.
+
+- [ ] **Logging and metrics**
+  - *To do:* structured request logs with request IDs (for example pino), basic metrics such as request latency and job failures, and a health check endpoint for each dependency.
+
+- [ ] **Deployment**
+  - *To do:* deploy the API, web app, Postgres and Redis to a free or cheap host, set `trust proxy` correctly for the rate limiter, and put the live demo URL with a demo account in the README.
+
+- [ ] **Rate limiter behaviour when Redis is down**
+  - *Current:* fails open (OTP limits are still enforced in Postgres).
+  - *To do:* decide per route whether to fail open or closed, document it in the auth ADR.

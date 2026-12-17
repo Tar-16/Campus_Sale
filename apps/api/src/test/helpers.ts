@@ -19,6 +19,7 @@ export const baseEnv = {
   JWT_SECRET: 'test-jwt-secret-test-jwt-secret-1234',
   AUTH_HASH_SECRET: 'test-hash-secret-test-hash-secret-12',
   OTP_RESEND_COOLDOWN_SECONDS: '60',
+  MOCK_WEBHOOK_SECRET: 'test-mock-webhook-secret',
   RATE_LIMIT_MAX_REQUESTS: '1000',
 };
 

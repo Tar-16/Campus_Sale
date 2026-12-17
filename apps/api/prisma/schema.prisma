@@ -16,8 +16,9 @@
 //    Prisma generates from this file; never put hand-written SQL in them. Do NOT
 //    delete the invariants migrations, and add any new hand-written SQL as a
 //    later migration. Hand-written files:
-//      20260102000000_invariants       (users, listings, orders, ledger)
-//      20260104000000_auth_invariants  (email_otps, refresh_tokens)
+//      20260102000000_invariants          (users, listings, orders, ledger)
+//      20260104000000_auth_invariants     (email_otps, refresh_tokens)
+//      20260106000000_refresh_grace_invariants (refresh-token grace window)
 //  - No business logic here: the state machine's legal TRANSITIONS are enforced
 //    by application code later; this schema only guarantees the states exist and
 //    that a few invariants cannot be violated no matter what the app does.
@@ -327,6 +328,17 @@ model RefreshToken {
   revokedAt    DateTime? @map("revoked_at") @db.Timestamptz(3)
   /// The token that superseded this one when it was rotated (null if not rotated).
   replacedById String?   @map("replaced_by") @db.Uuid
+  /// Grace window: the replacement token, encrypted under a key derived from THIS
+  /// token's raw value (see auth/crypto.ts sealForToken). A client that refreshes
+  /// twice at once, or retries a refresh whose response it never saw, presents an
+  /// already-revoked token; within the window we hand back the same replacement
+  /// instead of treating it as a replay. Unreadable from a database dump alone,
+  /// because the key material is the raw token and only its hash is stored.
+  graceToken   String?   @map("grace_token")
+  /// When that window closes. After it, re-presentation is a replay again.
+  /// CHECK: grace_token and grace_until are set and cleared together, and only on
+  /// a token that was actually rotated. [raw SQL]
+  graceUntil   DateTime? @map("grace_until") @db.Timestamptz(3)
   createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
 
   user       User           @relation(fields: [userId], references: [id], onDelete: Cascade)

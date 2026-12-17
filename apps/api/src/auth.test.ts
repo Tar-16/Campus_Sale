@@ -1,6 +1,7 @@
 import express from 'express';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { openForToken } from './auth/crypto.js';
 import { requireAuth, requireRole } from './auth/middleware.js';
 import { loadConfig } from './config.js';
 import {
@@ -27,6 +28,12 @@ afterAll(() => testDb.close());
 const requestOtp = (email: string) => request(ctx.app).post('/auth/request-otp').send({ email });
 const verify = (body: object) => request(ctx.app).post('/auth/verify-otp').send(body);
 const wrongCode = (real: string) => (real === '000000' ? '111111' : '000000');
+/** Expire any open grace window for a user, so re-presentation counts as replay. */
+const closeGraceWindows = (userId: string) =>
+  testDb.db.refreshToken.updateMany({
+    where: { userId, graceUntil: { not: null } },
+    data: { graceUntil: new Date(Date.now() - 1000) },
+  });
 
 describe('POST /auth/request-otp', () => {
   it('rejects a domain that is not allowlisted and sends nothing', async () => {
@@ -200,6 +207,9 @@ describe('POST /auth/refresh', () => {
     const t3 = cookieValue(r3, COOKIE)!;
     expect(r3.status).toBe(200);
 
+    // Past the grace window, so this is a genuine replay and not a client retry.
+    await closeGraceWindows(r3.body.user.id);
+
     // Attacker (or stale client) replays the long-revoked first token.
     const replay = await request(ctx.app).post('/auth/refresh').set('Cookie', `${COOKIE}=${t1}`);
     expect(replay.status).toBe(401);
@@ -212,6 +222,88 @@ describe('POST /auth/refresh', () => {
       where: { userId: r3.body.user.id, revokedAt: null },
     });
     expect(live).toBe(0);
+  });
+
+  it('returns the SAME replacement when a just-rotated token is presented again', async () => {
+    const { refreshToken: t1 } = await login(ctx, uniqueEmail('grace'));
+    const first = await request(ctx.app).post('/auth/refresh').set('Cookie', `${COOKIE}=${t1}`);
+    const t2 = cookieValue(first, COOKIE)!;
+    expect(first.status).toBe(200);
+
+    // A duplicate or retried refresh inside the window: same token back, no replay.
+    const again = await request(ctx.app).post('/auth/refresh').set('Cookie', `${COOKIE}=${t1}`);
+    expect(again.status).toBe(200);
+    expect(cookieValue(again, COOKIE)).toBe(t2);
+    expect(again.body.error).toBeUndefined();
+
+    // t2 is still the live token afterwards, and still rotates normally.
+    const onwards = await request(ctx.app).post('/auth/refresh').set('Cookie', `${COOKIE}=${t2}`);
+    expect(onwards.status).toBe(200);
+    expect(cookieValue(onwards, COOKIE)).not.toBe(t2);
+  });
+
+  it('treats re-presentation as replay once the grace window has closed', async () => {
+    const { refreshToken: t1 } = await login(ctx, uniqueEmail('graceover'));
+    const first = await request(ctx.app).post('/auth/refresh').set('Cookie', `${COOKIE}=${t1}`);
+    const t2 = cookieValue(first, COOKIE)!;
+
+    // Backdate the window rather than waiting 30 real seconds.
+    await closeGraceWindows(first.body.user.id);
+
+    const late = await request(ctx.app).post('/auth/refresh').set('Cookie', `${COOKIE}=${t1}`);
+    expect(late.status).toBe(401);
+    expect(late.body.error).toBe('refresh_reused');
+    // The replay still takes the whole family down.
+    const after = await request(ctx.app).post('/auth/refresh').set('Cookie', `${COOKIE}=${t2}`);
+    expect(after.status).toBe(401);
+  });
+
+  it('serves concurrent refreshes of one token with a single replacement', async () => {
+    const { refreshToken: t1 } = await login(ctx, uniqueEmail('concurrent'));
+    const results = await Promise.all(
+      Array.from({ length: 4 }, () =>
+        request(ctx.app).post('/auth/refresh').set('Cookie', `${COOKIE}=${t1}`),
+      ),
+    );
+    expect(results.map((r) => r.status)).toEqual([200, 200, 200, 200]);
+    const tokens = new Set(results.map((r) => cookieValue(r, COOKIE)));
+    expect(tokens.size).toBe(1);
+    expect(tokens.has(t1)).toBe(false);
+  });
+
+  it('stores the grace replacement sealed, not in the clear', async () => {
+    const { refreshToken: t1 } = await login(ctx, uniqueEmail('sealed'));
+    const res = await request(ctx.app).post('/auth/refresh').set('Cookie', `${COOKIE}=${t1}`);
+    const t2 = cookieValue(res, COOKIE)!;
+    const row = await testDb.db.refreshToken.findFirstOrThrow({
+      where: { userId: res.body.user.id, graceToken: { not: null } },
+    });
+    expect(row.graceToken).not.toContain(t2);
+    // Only the holder of the raw token can open it.
+    expect(openForToken(ctx.config.hashSecret, t1, row.graceToken!)).toBe(t2);
+    expect(openForToken(ctx.config.hashSecret, 'some-other-token', row.graceToken!)).toBeNull();
+  });
+
+  it('wipes stored grace blobs when a replay revokes the family', async () => {
+    const { refreshToken: t1 } = await login(ctx, uniqueEmail('graceclosed'));
+    const r2 = await request(ctx.app).post('/auth/refresh').set('Cookie', `${COOKIE}=${t1}`);
+    const t2 = cookieValue(r2, COOKIE)!;
+    const userId = r2.body.user.id as string;
+    // t2 rotates on, so two rows now carry a sealed replacement.
+    await request(ctx.app).post('/auth/refresh').set('Cookie', `${COOKIE}=${t2}`);
+    const sealed = await testDb.db.refreshToken.count({
+      where: { userId, graceToken: { not: null } },
+    });
+    expect(sealed).toBe(2);
+
+    await closeGraceWindows(userId);
+    const replay = await request(ctx.app).post('/auth/refresh').set('Cookie', `${COOKIE}=${t1}`);
+    expect(replay.body.error).toBe('refresh_reused');
+
+    // Nothing sealed is left to hand out, and every token is dead.
+    const rows = await testDb.db.refreshToken.findMany({ where: { userId } });
+    expect(rows.every((r) => r.graceToken === null && r.graceUntil === null)).toBe(true);
+    expect(rows.every((r) => r.revokedAt !== null)).toBe(true);
   });
 
   it('rejects a missing, unknown or expired refresh token', async () => {
@@ -323,6 +415,16 @@ describe('config validation', () => {
     );
     expect(() => loadConfig({ ...baseEnv, JWT_SECRET: 'short' })).toThrow(/JWT_SECRET/);
     expect(() => loadConfig({ ...baseEnv, DATABASE_URL: undefined })).toThrow(/DATABASE_URL/);
+    expect(() => loadConfig({ ...baseEnv, MOCK_WEBHOOK_SECRET: 'tooshort' })).toThrow(
+      /MOCK_WEBHOOK_SECRET/,
+    );
+  });
+  it('defaults the payment provider to the mock one', () => {
+    expect(loadConfig(baseEnv).payments.provider).toBe('mock');
+    expect(loadConfig({ ...baseEnv, PAYMENT_PROVIDER: 'razorpay' }).payments.provider).toBe(
+      'razorpay',
+    );
+    expect(() => loadConfig({ ...baseEnv, PAYMENT_PROVIDER: 'stripe' })).toThrow();
   });
   it('parses the domain allowlist', () => {
     expect(
