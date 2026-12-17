@@ -31,12 +31,23 @@ Tick an item off when it is done, and add a short note or link to the commit.
   - *One-day build:* Postgres full-text search with `pg_trgm`.
   - *To do:* sync listings to Meilisearch through a background job, compare relevance with Postgres search, and write an ADR on why you switched (or didn't).
 
+- [ ] **Fuzzy matching inside a multi-word query**
+  - *One-day build:* typo tolerance (pg_trgm `word_similarity` on the title) applies to
+    single-word queries only. `word_similarity` compares the whole query against one
+    continuous extent of the title, so on a phrase it matches listings containing just one
+    of the words: "mountain calculator" would return every cycle and every calculator.
+    Multi-word queries therefore use full-text search alone and require every word, which
+    means "mountan cycle" finds nothing.
+  - *To do:* split the query into words, match each one separately (full-text OR trigram)
+    and require all of them, then rank by how well each word matched. Watch the query plan:
+    one trigram lookup per word is not free.
+
 - [ ] **"Notify me" alerts**
   - *Planned:* buyers save a search ("used cycle under ₹3000") and get notified when a matching listing appears.
   - *To do:* saved searches table, a job that matches new listings against saved searches, notification delivery.
 
 - [ ] **Automatic expiry of listings past their "sell by" date**
-  - *One-day build:* `sell_by` is stored and shown, but nothing acts on it.
+  - *One-day build:* `sell_by` is stored and shown on the listing, but nothing acts on it.
   - *To do:* a scheduled job that marks expired listings and notifies the seller.
 
 ## Marketplace features

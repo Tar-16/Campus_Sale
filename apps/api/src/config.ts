@@ -18,6 +18,10 @@ const schema = z.object({
 
   // Browser origin allowed to call the API with cookies (CORS + credentials).
   WEB_ORIGIN: z.string().url().default('http://localhost:5173'),
+  // The API's own public base URL. Image URLs are absolute because the web app
+  // is served from a different origin, so a relative /uploads path would resolve
+  // against the web app and 404.
+  API_PUBLIC_URL: z.string().url().default('http://localhost:4000'),
 
   // Only emails at these domains may sign in, e.g. "college.edu,cs.college.edu".
   ALLOWED_EMAIL_DOMAINS: z
@@ -52,6 +56,20 @@ const schema = z.object({
   // signatures in development exactly as it will in production.
   MOCK_WEBHOOK_SECRET: z.string().min(16, 'MOCK_WEBHOOK_SECRET must be at least 16 characters'),
 
+  // Where listing images are written. A relative path is resolved against the
+  // working directory (apps/api under the npm scripts). Git-ignored: uploads are
+  // user data, not code.
+  UPLOAD_DIR: z.string().min(1).default('var/uploads'),
+  // Per-image cap. Phone photos are a few MB; anything much larger is either a
+  // mistake or an attempt to fill the disk.
+  UPLOAD_MAX_BYTES: z.coerce.number().int().positive().default(5_000_000),
+
+  // Search: how close a word has to be to the query before a typo still matches
+  // (pg_trgm word_similarity, 0-1). 0.4 finds "cycel" -> "cycle" while still
+  // rejecting unrelated words; raising it makes search stricter.
+  SEARCH_TRIGRAM_THRESHOLD: z.coerce.number().min(0).max(1).default(0.4),
+  SEARCH_PAGE_SIZE: z.coerce.number().int().positive().max(100).default(24),
+
   SMTP_HOST: z.string().default('localhost'),
   // Host port of the local Mailpit (see docker-compose.yml).
   SMTP_PORT: z.coerce.number().int().positive().default(1026),
@@ -64,6 +82,7 @@ export interface Config {
   databaseUrl: string;
   redisUrl: string;
   webOrigin: string;
+  apiPublicUrl: string;
   allowedEmailDomains: string[];
   otp: { ttlMinutes: number; maxAttempts: number; resendCooldownSeconds: number };
   jwt: { secret: string; accessTtlMinutes: number };
@@ -80,6 +99,8 @@ export interface Config {
     sameSite: 'lax';
   };
   rateLimit: { windowSeconds: number; maxRequests: number };
+  uploads: { dir: string; maxBytes: number };
+  search: { trigramThreshold: number; defaultPageSize: number; maxPageSize: number };
   smtp: { host: string; port: number; from: string };
 }
 
@@ -98,6 +119,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     databaseUrl: e.DATABASE_URL,
     redisUrl: e.REDIS_URL,
     webOrigin: e.WEB_ORIGIN,
+    apiPublicUrl: e.API_PUBLIC_URL.replace(/\/+$/, ''),
     allowedEmailDomains: e.ALLOWED_EMAIL_DOMAINS,
     otp: {
       ttlMinutes: e.OTP_TTL_MINUTES,
@@ -112,6 +134,13 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     rateLimit: {
       windowSeconds: e.RATE_LIMIT_WINDOW_SECONDS,
       maxRequests: e.RATE_LIMIT_MAX_REQUESTS,
+    },
+    uploads: { dir: e.UPLOAD_DIR, maxBytes: e.UPLOAD_MAX_BYTES },
+    search: {
+      trigramThreshold: e.SEARCH_TRIGRAM_THRESHOLD,
+      defaultPageSize: e.SEARCH_PAGE_SIZE,
+      // A hard ceiling on ?limit=, so one request cannot ask for the whole table.
+      maxPageSize: 100,
     },
     smtp: { host: e.SMTP_HOST, port: e.SMTP_PORT, from: e.EMAIL_FROM },
   };

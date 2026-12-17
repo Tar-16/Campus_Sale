@@ -18,15 +18,9 @@ these phases implement are in [order-state-machine.md](order-state-machine.md).
       and a grace window, `requireAuth` / `requireRole`, `make-admin` (#1, this branch).
 - [x] **Frontend shell** — Tailwind, React Router, TanStack Query, API client with
       automatic token refresh, login pages (this branch).
-
-## Phase: Listings + Search
-
-- [ ] Listing CRUD (create, edit, delete own, view), seller-owned, price in paise.
-- [ ] Image upload behind a `StorageProvider` interface (local disk for now).
-- [ ] Postgres full-text search with `pg_trgm`: query, category and price-range filters, sorting.
-- [ ] Listing list and detail pages, seller view of their own listings.
-- [ ] Tests: only the seller can edit or delete; a listing with an active order cannot be deleted;
-      search matches and ranking.
+- [x] **Listings + Search** — categories, listing CRUD with ownership rules, images behind
+      `StorageProvider`, Postgres full-text search with `pg_trgm`, wishlist, browse/detail/form
+      pages and a seed script (#3).
 
 ## Phase: Orders
 
@@ -59,6 +53,6 @@ these phases implement are in [order-state-machine.md](order-state-machine.md).
 ## Phase: Polish + Docs
 
 - [ ] README with setup, screenshots, architecture and the concurrency story.
-- [ ] Seed script with demo data and a demo login.
+- [x] Seed script with demo data (landed with Listings + Search: `npm run db:seed`).
 - [ ] Empty, loading and error states; accessibility pass; mobile check.
 - [ ] ADRs for the decisions worth explaining; update DEFERRED.md with what was cut.

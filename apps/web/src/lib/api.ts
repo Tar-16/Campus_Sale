@@ -1,4 +1,12 @@
 import { API_URL } from './config';
+import type {
+  Category,
+  Listing,
+  ListingCondition,
+  ListingImage,
+  ListingSort,
+  ListingSummary,
+} from './listings';
 
 export interface PublicUser {
   id: string;
@@ -34,8 +42,36 @@ export interface SessionListener {
 interface RequestOptions extends Omit<RequestInit, 'body'> {
   /** Serialised as a JSON body. */
   json?: unknown;
+  /** Sent as multipart form data; the browser sets the boundary header itself. */
+  form?: FormData;
   /** Internal: set once a request has already been retried after a refresh. */
   retried?: boolean;
+}
+
+/** Everything the browse page can ask for. Prices are paise, as in the API. */
+export interface ListingQuery {
+  q?: string;
+  category?: string;
+  minPricePaise?: number;
+  maxPricePaise?: number;
+  conditions?: ListingCondition[];
+  cashOnly?: boolean;
+  sort?: ListingSort;
+  cursor?: string;
+  limit?: number;
+}
+
+/** The fields a seller fills in. Absent keys are left unchanged on an edit. */
+export interface ListingInput {
+  title?: string;
+  description?: string;
+  pricePaise?: number;
+  categorySlug?: string;
+  condition?: ListingCondition;
+  location?: string;
+  sellBy?: string | null;
+  cashEnabled?: boolean;
+  acceptCashDisclaimer?: boolean;
 }
 
 /**
@@ -88,17 +124,20 @@ export class ApiClient {
   }
 
   async request<T>(path: string, options: RequestOptions = {}): Promise<T> {
-    const { json, retried, headers, ...rest } = options;
+    const { json, form, retried, headers, ...rest } = options;
     const res = await this.fetchImpl(`${this.baseUrl}${path}`, {
       ...rest,
       // Sends and accepts the refresh cookie; the API allows this one origin.
       credentials: 'include',
       headers: {
+        // FormData sets its own Content-Type, including the multipart boundary;
+        // setting it here would produce a body the server cannot parse.
         ...(json === undefined ? {} : { 'Content-Type': 'application/json' }),
         ...(this.accessToken ? { Authorization: `Bearer ${this.accessToken}` } : {}),
         ...headers,
       },
       ...(json === undefined ? {} : { body: JSON.stringify(json) }),
+      ...(form === undefined ? {} : { body: form }),
     });
 
     // One retry, and never for the refresh call itself, so a dead session cannot
@@ -172,6 +211,77 @@ export class ApiClient {
 
   me() {
     return this.request<{ user: PublicUser }>('/auth/me');
+  }
+
+  // --- Listings --------------------------------------------------------------
+
+  categories() {
+    return this.request<{ categories: Category[] }>('/categories');
+  }
+
+  listings(query: ListingQuery = {}) {
+    const params = new URLSearchParams();
+    if (query.q) params.set('q', query.q);
+    if (query.category) params.set('category', query.category);
+    if (query.minPricePaise !== undefined) params.set('minPrice', String(query.minPricePaise));
+    if (query.maxPricePaise !== undefined) params.set('maxPrice', String(query.maxPricePaise));
+    // Repeated rather than comma-joined: the API reads ?condition=NEW&condition=GOOD.
+    for (const c of query.conditions ?? []) params.append('condition', c);
+    if (query.cashOnly) params.set('cashOnly', 'true');
+    if (query.sort) params.set('sort', query.sort);
+    if (query.cursor) params.set('cursor', query.cursor);
+    if (query.limit !== undefined) params.set('limit', String(query.limit));
+    const qs = params.toString();
+    return this.request<{ items: ListingSummary[]; nextCursor: string | null }>(
+      `/listings${qs ? `?${qs}` : ''}`,
+    );
+  }
+
+  myListings() {
+    return this.request<{ items: Listing[] }>('/listings/mine');
+  }
+
+  listing(id: string) {
+    return this.request<{ listing: Listing }>(`/listings/${id}`);
+  }
+
+  createListing(input: ListingInput) {
+    return this.request<{ listing: Listing }>('/listings', { method: 'POST', json: input });
+  }
+
+  updateListing(id: string, input: ListingInput) {
+    return this.request<{ listing: Listing }>(`/listings/${id}`, { method: 'PATCH', json: input });
+  }
+
+  withdrawListing(id: string) {
+    return this.request<void>(`/listings/${id}`, { method: 'DELETE' });
+  }
+
+  uploadListingImages(id: string, files: File[]) {
+    const form = new FormData();
+    for (const file of files) form.append('images', file);
+    return this.request<{ images: ListingImage[] }>(`/listings/${id}/images`, {
+      method: 'POST',
+      form,
+    });
+  }
+
+  deleteListingImage(listingId: string, imageId: string) {
+    return this.request<void>(`/listings/${listingId}/images/${imageId}`, { method: 'DELETE' });
+  }
+
+  // --- Wishlist --------------------------------------------------------------
+
+  wishlist() {
+    return this.request<{ items: { savedAt: string; listing: Listing }[] }>('/wishlist');
+  }
+
+  addToWishlist(listingId: string) {
+    return this.request<void>(`/wishlist/${listingId}`, { method: 'PUT' });
+  }
+
+  removeFromWishlist(listingId: string) {
+    return this.request<void>(`/wishlist/${listingId}`, { method: 'DELETE' });
   }
 }
 

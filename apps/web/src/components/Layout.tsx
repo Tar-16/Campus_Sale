@@ -1,8 +1,44 @@
-import { Link, Outlet } from 'react-router';
+import { Link, NavLink, Outlet } from 'react-router';
 import { useAuth } from '../lib/auth';
 import { Button } from './ui';
 
-/** App chrome for signed-in pages: a compact header that works on a phone. */
+const NAV = [
+  { to: '/', label: 'Browse', end: true },
+  { to: '/my-listings', label: 'My listings', end: false },
+  { to: '/wishlist', label: 'Saved', end: false },
+];
+
+function NavLinks() {
+  return (
+    <>
+      {NAV.map((item) => (
+        <NavLink
+          key={item.to}
+          to={item.to}
+          end={item.end}
+          className={({ isActive }) =>
+            `rounded-lg px-3 py-2 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 ${
+              isActive
+                ? 'bg-brand-50 text-brand-700'
+                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+            }`
+          }
+        >
+          {item.label}
+        </NavLink>
+      ))}
+    </>
+  );
+}
+
+/**
+ * App chrome for signed-in pages.
+ *
+ * On a phone the navigation drops to its own row under the logo: squeezed onto
+ * one line at 375px it pushes "Sign out" off the edge. The links are rendered
+ * twice rather than reflowed with order utilities, because two plain rows are
+ * easier to read than one row pretending to be two.
+ */
 export function Layout() {
   const { user, signOut } = useAuth();
   return (
@@ -12,8 +48,13 @@ export function Layout() {
           <Link to="/" className="text-base font-bold tracking-tight text-slate-900">
             Campus<span className="text-brand-600">Sale</span>
           </Link>
+
+          <nav aria-label="Main" className="hidden items-center gap-0.5 sm:flex">
+            <NavLinks />
+          </nav>
+
           <div className="flex items-center gap-1.5">
-            <span className="hidden max-w-[16rem] truncate text-sm text-slate-600 sm:block">
+            <span className="hidden max-w-[14rem] truncate text-sm text-slate-600 lg:block">
               {user?.email}
             </span>
             <Button variant="ghost" onClick={() => void signOut()}>
@@ -21,6 +62,13 @@ export function Layout() {
             </Button>
           </div>
         </div>
+
+        <nav
+          aria-label="Main"
+          className="flex items-center gap-0.5 border-t border-slate-100 px-2 pb-1 sm:hidden"
+        >
+          <NavLinks />
+        </nav>
       </header>
       <main className="mx-auto max-w-5xl px-4 py-6">
         <Outlet />

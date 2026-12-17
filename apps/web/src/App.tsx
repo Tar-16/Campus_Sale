@@ -1,9 +1,13 @@
 import { Navigate, Route, Routes } from 'react-router';
 import { Layout } from './components/Layout';
 import { useAuth } from './lib/auth';
-import { HomePage } from './pages/HomePage';
+import { BrowsePage } from './pages/BrowsePage';
+import { ListingDetailPage } from './pages/ListingDetailPage';
+import { ListingFormPage } from './pages/ListingFormPage';
 import { LoginPage } from './pages/LoginPage';
+import { MyListingsPage } from './pages/MyListingsPage';
 import { NotFoundPage } from './pages/NotFoundPage';
+import { WishlistPage } from './pages/WishlistPage';
 
 function Splash() {
   return (
@@ -46,7 +50,13 @@ export function App() {
           </RequireAuth>
         }
       >
-        <Route index element={<HomePage />} />
+        <Route index element={<BrowsePage />} />
+        {/* "new" before ":id", or it would be read as a listing id. */}
+        <Route path="listings/new" element={<ListingFormPage mode="create" />} />
+        <Route path="listings/:id" element={<ListingDetailPage />} />
+        <Route path="listings/:id/edit" element={<ListingFormPage mode="edit" />} />
+        <Route path="my-listings" element={<MyListingsPage />} />
+        <Route path="wishlist" element={<WishlistPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>
     </Routes>
