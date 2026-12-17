@@ -1,0 +1,101 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { render } from '@testing-library/react';
+import type { ReactNode } from 'react';
+import { MemoryRouter, Route, Routes } from 'react-router';
+import { vi } from 'vitest';
+import { ApiClient, type PublicUser } from '../lib/api';
+import { AuthProvider } from '../lib/auth';
+import type { Category, Listing, ListingSummary } from '../lib/listings';
+
+export const testUser: PublicUser = {
+  id: 'u1',
+  email: 'asha@college.edu',
+  name: 'Asha Rao',
+  role: 'STUDENT',
+};
+
+export const CATEGORIES: Category[] = [
+  { slug: 'books', name: 'Books' },
+  { slug: 'cycles', name: 'Cycles' },
+];
+
+/**
+ * An ApiClient whose network is stubbed and whose session is already established.
+ *
+ * `refresh` resolves with the signed-in user so AuthProvider settles on
+ * "signedIn" without any HTTP, which is what every listing page assumes.
+ */
+export function stubApi(): ApiClient {
+  const api = new ApiClient({ baseUrl: 'http://api.test', fetchImpl: vi.fn() });
+  vi.spyOn(api, 'refresh').mockImplementation(async () => {
+    // Emitting the session is what AuthProvider subscribes to.
+    (api as unknown as { emitSession: (u: PublicUser) => void }).emitSession(testUser);
+    return 'tok';
+  });
+  vi.spyOn(api, 'categories').mockResolvedValue({ categories: CATEGORIES });
+  vi.spyOn(api, 'wishlist').mockResolvedValue({ items: [] });
+  return api;
+}
+
+export function summary(overrides: Partial<ListingSummary> = {}): ListingSummary {
+  return {
+    id: 'l1',
+    title: 'Hero Sprint Pro cycle',
+    description: 'Two years old, new tyres.',
+    pricePaise: 420000,
+    condition: 'GOOD',
+    location: 'Hostel 5',
+    sellBy: null,
+    cashEnabled: false,
+    createdAt: new Date(Date.now() - 3_600_000).toISOString(),
+    seller: { id: 'u2', name: 'Rohan Mehta' },
+    category: { slug: 'cycles', name: 'Cycles' },
+    coverImageUrl: null,
+    imageCount: 0,
+    ...overrides,
+  };
+}
+
+export function listing(overrides: Partial<Listing> = {}): Listing {
+  const { seller, category, ...rest } = overrides;
+  return {
+    id: 'l1',
+    title: 'Hero Sprint Pro cycle',
+    description: 'Two years old, new tyres.',
+    pricePaise: 420000,
+    condition: 'GOOD',
+    location: 'Hostel 5',
+    sellBy: null,
+    cashEnabled: false,
+    status: 'ACTIVE',
+    createdAt: new Date(Date.now() - 3_600_000).toISOString(),
+    seller: seller ?? { id: 'u2', name: 'Rohan Mehta' },
+    category: category ?? { slug: 'cycles', name: 'Cycles' },
+    images: [],
+    ...rest,
+  };
+}
+
+/** Renders a page inside the providers it needs, at a given route. */
+export function renderPage(
+  element: ReactNode,
+  options: { api: ApiClient; path?: string; route?: string } = { api: stubApi() },
+) {
+  const { api, path = '*', route = '/' } = options;
+  // Retries off and no cache between tests: a test asserting an error state
+  // should see it immediately, not after three silent retries.
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false, gcTime: 0 } },
+  });
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <AuthProvider api={api}>
+        <MemoryRouter initialEntries={[route]}>
+          <Routes>
+            <Route path={path} element={element} />
+          </Routes>
+        </MemoryRouter>
+      </AuthProvider>
+    </QueryClientProvider>,
+  );
+}

@@ -1,6 +1,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { PGlite } from '@electric-sql/pglite';
+import { pg_trgm } from '@electric-sql/pglite/contrib/pg_trgm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 // Applies every migration, in folder order, to an in-process Postgres (PGlite)
@@ -21,13 +22,34 @@ async function user(email: string) {
   return r.rows[0]!.id;
 }
 
-async function listing(opts: { cashEnabled?: boolean; disclaimer?: boolean } = {}) {
+async function listing(
+  opts: { cashEnabled?: boolean; disclaimer?: boolean; title?: string; location?: string } = {},
+) {
   const r = await db.query<{ id: string }>(
-    `insert into listings(id,seller_id,title,description,price_paise,cash_enabled,cash_disclaimer_accepted_at,updated_at)
-     values (gen_random_uuid(),$1,'t','d',5000,$2,$3,now()) returning id`,
-    [seller, opts.cashEnabled ?? false, opts.disclaimer ? new Date() : null],
+    `insert into listings(id,seller_id,category_id,title,description,price_paise,condition,location,
+       cash_enabled,cash_disclaimer_accepted_at,updated_at)
+     values (gen_random_uuid(),$1,$2,$3,'d',5000,'GOOD',$4,$5,$6,now()) returning id`,
+    [
+      seller,
+      OTHER_CATEGORY,
+      opts.title ?? 't',
+      opts.location ?? 'Hostel 1',
+      opts.cashEnabled ?? false,
+      opts.disclaimer ? new Date() : null,
+    ],
   );
   return r.rows[0]!.id;
+}
+
+/** Seeded by 20260108000000_listings_invariants with this fixed id. */
+const OTHER_CATEGORY = '11111111-0000-4000-8000-000000000006';
+
+function image(listingId: string, position: number, sizeBytes = 100) {
+  return db.query(
+    `insert into listing_images(id,listing_id,storage_key,mime_type,size_bytes,position)
+     values (gen_random_uuid(),$1,$2,'image/png',$3,$4)`,
+    [listingId, `k-${crypto.randomUUID()}`, sizeBytes, position],
+  );
 }
 
 function order(
@@ -54,7 +76,9 @@ function ledger(orderId: string, amount: number, key: string) {
 }
 
 beforeAll(async () => {
-  db = new PGlite();
+  // The listings migration enables pg_trgm for search, so the extension has to
+  // be available to this instance too.
+  db = new PGlite({ extensions: { pg_trgm } });
   const dirs = readdirSync(migrationsDir, { withFileTypes: true })
     .filter((e) => e.isDirectory())
     .map((e) => e.name)
@@ -76,8 +100,9 @@ describe('money', () => {
   it('rejects non-positive listing price', async () => {
     await expect(
       db.query(
-        `insert into listings(id,seller_id,title,description,price_paise,updated_at) values (gen_random_uuid(),$1,'t','d',0,now())`,
-        [seller],
+        `insert into listings(id,seller_id,category_id,title,description,price_paise,condition,location,updated_at)
+         values (gen_random_uuid(),$1,$2,'t','d',0,'GOOD','Hostel 1',now())`,
+        [seller, OTHER_CATEGORY],
       ),
     ).rejects.toThrow(/listings_price_paise_positive/);
   });
@@ -174,6 +199,152 @@ describe('orders', () => {
   });
   it('allows cash cancelled without disclaimers', async () => {
     await expect(order(await listing(), 'cancelled', 'CASH')).resolves.toBeTruthy();
+  });
+});
+
+describe('categories (seeded reference data)', () => {
+  it('seeds the six campus categories with stable ids', async () => {
+    const r = await db.query<{ slug: string }>(`select slug from categories order by sort_order`);
+    expect(r.rows.map((c) => c.slug)).toEqual([
+      'books',
+      'electronics',
+      'cycles',
+      'hostel-essentials',
+      'notes',
+      'other',
+    ]);
+    const other = await db.query<{ name: string }>(`select name from categories where id = $1`, [
+      OTHER_CATEGORY,
+    ]);
+    expect(other.rows[0]!.name).toBe('Other');
+  });
+  it('rejects a mixed-case slug', async () => {
+    await expect(
+      db.query(
+        `insert into categories(id,slug,name,sort_order) values (gen_random_uuid(),'Mixed','Mixed',99)`,
+      ),
+    ).rejects.toThrow(/categories_slug_lowercase/);
+  });
+  it('rejects a blank name', async () => {
+    await expect(
+      db.query(
+        `insert into categories(id,slug,name,sort_order) values (gen_random_uuid(),'blank','  ',99)`,
+      ),
+    ).rejects.toThrow(/categories_name_not_blank/);
+  });
+});
+
+describe('listings text fields', () => {
+  it('rejects a blank title', async () => {
+    await expect(listing({ title: '   ' })).rejects.toThrow(/listings_title_not_blank/);
+  });
+  it('rejects a blank location', async () => {
+    await expect(listing({ location: '' })).rejects.toThrow(/listings_location_not_blank/);
+  });
+  it('requires a category', async () => {
+    await expect(
+      db.query(
+        `insert into listings(id,seller_id,category_id,title,description,price_paise,condition,location,updated_at)
+         values (gen_random_uuid(),$1,gen_random_uuid(),'t','d',500,'GOOD','H1',now())`,
+        [seller],
+      ),
+    ).rejects.toThrow(/listings_category_id_fkey/);
+  });
+});
+
+describe('listing_images', () => {
+  it('allows five images in slots 0-4', async () => {
+    const l = await listing();
+    for (let p = 0; p < 5; p++) await image(l, p);
+    const r = await db.query<{ n: bigint }>(
+      `select count(*) as n from listing_images where listing_id = $1`,
+      [l],
+    );
+    expect(Number(r.rows[0]!.n)).toBe(5);
+  });
+  it('rejects a sixth slot', async () => {
+    const l = await listing();
+    await expect(image(l, 5)).rejects.toThrow(/listing_images_position_range/);
+  });
+  it('rejects a negative slot', async () => {
+    await expect(image(await listing(), -1)).rejects.toThrow(/listing_images_position_range/);
+  });
+  it('rejects two images in the same slot', async () => {
+    const l = await listing();
+    await image(l, 0);
+    await expect(image(l, 0)).rejects.toThrow(/listing_images_listing_id_position_key/);
+  });
+  it('allows the same slot on different listings', async () => {
+    await image(await listing(), 0);
+    await expect(image(await listing(), 0)).resolves.toBeTruthy();
+  });
+  it('rejects a zero size', async () => {
+    await expect(image(await listing(), 0, 0)).rejects.toThrow(/listing_images_size_positive/);
+  });
+  it('deletes images with their listing', async () => {
+    const l = await listing();
+    await image(l, 0);
+    await db.query(`delete from listings where id = $1`, [l]);
+    const r = await db.query<{ n: bigint }>(
+      `select count(*) as n from listing_images where listing_id = $1`,
+      [l],
+    );
+    expect(Number(r.rows[0]!.n)).toBe(0);
+  });
+});
+
+describe('wishlist_items', () => {
+  const save = (userId: string, listingId: string) =>
+    db.query(`insert into wishlist_items(id,user_id,listing_id) values (gen_random_uuid(),$1,$2)`, [
+      userId,
+      listingId,
+    ]);
+
+  it('rejects saving the same listing twice', async () => {
+    const l = await listing();
+    await save(buyer, l);
+    await expect(save(buyer, l)).rejects.toThrow(/wishlist_items_user_id_listing_id_key/);
+  });
+  it('allows two users to save the same listing', async () => {
+    const l = await listing();
+    await save(buyer, l);
+    await expect(save(buyer2, l)).resolves.toBeTruthy();
+  });
+  it('is removed when the listing goes', async () => {
+    const l = await listing();
+    await save(buyer, l);
+    await db.query(`delete from listings where id = $1`, [l]);
+    const r = await db.query<{ n: bigint }>(
+      `select count(*) as n from wishlist_items where listing_id = $1`,
+      [l],
+    );
+    expect(Number(r.rows[0]!.n)).toBe(0);
+  });
+  it('is removed when the user goes', async () => {
+    const l = await listing();
+    await save(buyer, l);
+    await db.query(`delete from wishlist_items where user_id = $1`, [buyer]);
+    await db.query(`delete from users where id = $1`, [buyer]);
+    const r = await db.query<{ n: bigint }>(
+      `select count(*) as n from wishlist_items where user_id = $1`,
+      [buyer],
+    );
+    expect(Number(r.rows[0]!.n)).toBe(0);
+  });
+});
+
+describe('search indexes', () => {
+  it('has pg_trgm available for typo tolerance', async () => {
+    const r = await db.query<{ s: number }>(`select similarity('cycle','cycle') as s`);
+    expect(r.rows[0]!.s).toBe(1);
+  });
+  it('created both GIN indexes on listings', async () => {
+    const r = await db.query<{ indexname: string }>(
+      `select indexname from pg_indexes where tablename = 'listings' order by indexname`,
+    );
+    const names = r.rows.map((i) => i.indexname);
+    expect(names).toContain('listings_search_idx');
+    expect(names).toContain('listings_title_trgm_idx');
   });
 });
 

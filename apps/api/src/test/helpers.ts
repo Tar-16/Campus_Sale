@@ -1,6 +1,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { PGlite } from '@electric-sql/pglite';
+import { pg_trgm } from '@electric-sql/pglite/contrib/pg_trgm';
 import { PrismaPGlite } from 'pglite-prisma-adapter';
 import request from 'supertest';
 import { createApp } from '../app.js';
@@ -8,6 +9,7 @@ import { type Config, loadConfig } from '../config.js';
 import { MemoryEmailSender } from '../email/sender.js';
 import { PrismaClient } from '../generated/prisma/client.js';
 import { MemoryRateLimitStore } from '../lib/rateLimit.js';
+import { MemoryStorage } from '../storage/memory.js';
 
 const migrationsDir = fileURLToPath(new URL('../../prisma/migrations/', import.meta.url));
 
@@ -25,7 +27,9 @@ export const baseEnv = {
 
 /** In-process Postgres (PGlite) with every migration applied: no Docker needed. */
 export async function createTestDb() {
-  const pg = new PGlite();
+  // pg_trgm must be registered with the instance before the migration that runs
+  // CREATE EXTENSION, or search would be untested where it matters most.
+  const pg = new PGlite({ extensions: { pg_trgm } });
   const dirs = readdirSync(migrationsDir, { withFileTypes: true })
     .filter((e) => e.isDirectory())
     .map((e) => e.name)
@@ -38,9 +42,25 @@ export async function createTestDb() {
 export function createTestApp(db: PrismaClient, env: Record<string, string> = {}) {
   const config: Config = loadConfig({ ...baseEnv, ...env });
   const emailSender = new MemoryEmailSender();
-  const app = createApp({ config, db, emailSender, rateLimitStore: new MemoryRateLimitStore() });
-  return { app, config, emailSender };
+  const storage = new MemoryStorage();
+  const app = createApp({
+    config,
+    db,
+    emailSender,
+    storage,
+    rateLimitStore: new MemoryRateLimitStore(),
+  });
+  return { app, config, emailSender, storage };
 }
+
+/** A 1x1 PNG, used wherever a test needs real image bytes. */
+export const PNG_BYTES = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+  'base64',
+);
+
+/** Bytes that are not any allowed image format. */
+export const NOT_AN_IMAGE = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"></svg>', 'utf8');
 
 let counter = 0;
 export const uniqueEmail = (prefix = 'user') => `${prefix}${Date.now()}${counter++}@college.edu`;

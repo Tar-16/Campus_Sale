@@ -4,3 +4,6 @@ coverage
 .env
 .DS_Store
 apps/api/src/generated
+# Uploaded listing images (UPLOAD_DIR). A pattern with a slash is anchored to
+# this file's directory, so the leading ** is what makes it match apps/api/var.
+**/var/uploads/

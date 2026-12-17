@@ -19,6 +19,8 @@
 //      20260102000000_invariants          (users, listings, orders, ledger)
 //      20260104000000_auth_invariants     (email_otps, refresh_tokens)
 //      20260106000000_refresh_grace_invariants (refresh-token grace window)
+//      20260108000000_listings_invariants (categories seed, search indexes,
+//                                          image and wishlist constraints)
 //  - No business logic here: the state machine's legal TRANSITIONS are enforced
 //    by application code later; this schema only guarantees the states exist and
 //    that a few invariants cannot be violated no matter what the app does.
@@ -60,6 +62,15 @@ enum OrderStatus {
 enum PaymentMode {
   ESCROW // platform holds funds until handover is confirmed
   CASH // paid in person; platform never touches the money
+}
+
+/// Physical condition of the item, worst to best is FAIR < GOOD < LIKE_NEW < NEW.
+/// Shown as a badge and usable as a search filter.
+enum ListingCondition {
+  NEW // unused, often still sealed
+  LIKE_NEW // used a handful of times, no visible wear
+  GOOD // normal use, fully working
+  FAIR // visible wear or a minor fault, disclosed in the description
 }
 
 /// Listing visibility/availability. A listing is held while it has an active order.
@@ -115,20 +126,67 @@ model User {
   buyerOrders   Order[]        @relation("OrderBuyer")
   sellerOrders  Order[]        @relation("OrderSeller")
   refreshTokens RefreshToken[]
+  wishlist      WishlistItem[]
 
   @@map("users")
 }
 
 // -----------------------------------------------------------------------------
+// categories: a small, fixed taxonomy for browsing ("Books", "Cycles", ...).
+//
+// A table rather than an enum so the set can change without a migration of every
+// listing row, and so the browse page can order and rename them. The rows are
+// reference data seeded by the [raw SQL] migration with fixed UUIDs, so tests,
+// the seed script and the frontend can rely on the slugs existing.
+// -----------------------------------------------------------------------------
+model Category {
+  id        String @id @default(uuid()) @db.Uuid
+  /// URL-safe stable key, e.g. "hostel-essentials". Never shown to the user.
+  /// CHECK (slug = lower(slug)) in [raw SQL].
+  slug      String @unique
+  /// Display name, e.g. "Hostel Essentials".
+  name      String
+  /// Browse-page ordering; ties broken by name.
+  sortOrder Int    @map("sort_order")
+
+  listings Listing[]
+
+  @@map("categories")
+}
+
+// -----------------------------------------------------------------------------
 // listings: an item for sale by one seller. Price in paise.
+//
+// Search (see listings/search.ts) runs against two GIN indexes created in the
+// [raw SQL] migration:
+//   * an EXPRESSION index over the weighted tsvector of title (weight A) and
+//     description (weight B) -> ranked full-text search;
+//   * a trigram index on title -> typo tolerance via the `<%` operator.
+// They are expression/operator-class indexes rather than a stored tsvector
+// column precisely because Prisma cannot model either: with no column in this
+// file there is nothing for a regenerated migration to drop.
 // -----------------------------------------------------------------------------
 model Listing {
-  id                       String        @id @default(uuid()) @db.Uuid
-  sellerId                 String        @map("seller_id") @db.Uuid
-  title                    String
-  description              String
+  id          String @id @default(uuid()) @db.Uuid
+  sellerId    String @map("seller_id") @db.Uuid
+  categoryId  String @map("category_id") @db.Uuid
+  title       String
+  description String
   /// Asking price in paise (integer). CHECK (price_paise > 0) in [raw SQL].
-  pricePaise               Int           @map("price_paise")
+  pricePaise  Int    @map("price_paise")
+
+  condition ListingCondition
+  /// Where on campus the handover would happen, as free text the seller types,
+  /// e.g. "Hostel 5, Room 212" or "CSE department". Not a controlled list: every
+  /// campus names its buildings differently and a wrong dropdown is worse than
+  /// a text field. Trimmed and length-capped by the API.
+  location  String
+
+  /// Optional date the seller wants the item gone by ("leaving on the 20th").
+  /// Stored and shown; nothing acts on it yet (see docs/DEFERRED.md).
+  /// A DATE, not a timestamp: it is a day on a calendar, not an instant.
+  sellBy DateTime? @map("sell_by") @db.Date
+
   /// Seller opts in to in-person CASH orders for this listing. Off by default
   /// (ESCROW only). Turning it on requires the seller's disclaimer acceptance:
   /// CHECK (NOT cash_enabled OR cash_disclaimer_accepted_at IS NOT NULL) in [raw SQL].
@@ -140,12 +198,74 @@ model Listing {
   createdAt                DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt                DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  seller User    @relation(fields: [sellerId], references: [id])
-  orders Order[]
+  seller     User           @relation(fields: [sellerId], references: [id])
+  category   Category       @relation(fields: [categoryId], references: [id])
+  orders     Order[]
+  images     ListingImage[]
+  wishlisted WishlistItem[]
 
   @@index([sellerId])
   @@index([status])
+  @@index([categoryId])
+  // Supports the default browse order (newest first) and its keyset cursor.
+  @@index([status, createdAt, id])
+  // Supports price sorting and the price-range filter.
+  @@index([status, pricePaise, id])
   @@map("listings")
+}
+
+// -----------------------------------------------------------------------------
+// listing_images: up to 5 photos per listing, stored on local disk behind the
+// StorageProvider interface (see storage/).
+//
+// Only the storage KEY is stored, never a URL: swapping local disk for S3 or
+// Cloudinary later (docs/DEFERRED.md) must not require rewriting rows. The
+// public URL is derived by the provider at read time.
+//
+// Constraints in [raw SQL]:
+//  * CHECK (position BETWEEN 0 AND 4) -> at most 5 images, enforced by the
+//    database and not only by the upload handler.
+//  * UNIQUE (listing_id, position) -> no two images claim the same slot, so the
+//    display order is total and stable.
+//  * CHECK (size_bytes > 0).
+// -----------------------------------------------------------------------------
+model ListingImage {
+  id         String @id @default(uuid()) @db.Uuid
+  listingId  String @map("listing_id") @db.Uuid
+  /// Opaque key for the StorageProvider, e.g. "listings/<id>/<uuid>.webp".
+  storageKey String @map("storage_key")
+  mimeType   String @map("mime_type")
+  sizeBytes  Int    @map("size_bytes")
+  /// 0-based display order; 0 is the cover image shown in search results.
+  position   Int
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  listing Listing @relation(fields: [listingId], references: [id], onDelete: Cascade)
+
+  @@index([listingId])
+  @@map("listing_images")
+}
+
+// -----------------------------------------------------------------------------
+// wishlist_items: a buyer saved a listing to come back to.
+//
+// UNIQUE (user_id, listing_id) makes "add to wishlist" idempotent: the handler
+// upserts, so a double tap cannot create two rows. Both sides cascade, because a
+// saved pointer to a deleted listing or user has no meaning.
+// -----------------------------------------------------------------------------
+model WishlistItem {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  listingId String   @map("listing_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  listing Listing @relation(fields: [listingId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, listingId])
+  @@index([userId, createdAt])
+  @@map("wishlist_items")
 }
 
 // -----------------------------------------------------------------------------
