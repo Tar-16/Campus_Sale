@@ -10,9 +10,14 @@
 //  - Primary keys are UUIDs generated client-side by Prisma (`uuid()`).
 //  - Table/column names are snake_case in the DB via @@map / @map.
 //  - Some constraints Prisma cannot model (partial unique index, CHECKs,
-//    append-only trigger). They live in
-//    prisma/migrations/20260101000000_init/migration.sql and are referenced
-//    below as "[raw SQL]". Do NOT delete them when regenerating migrations.
+//    append-only trigger). They live ONLY in the hand-written migration
+//    prisma/migrations/*_invariants/migration.sql and are referenced
+//    below as "[raw SQL]". Init and other schema migrations are purely what
+//    Prisma generates from this file; never put hand-written SQL in them. Do NOT
+//    delete the invariants migrations, and add any new hand-written SQL as a
+//    later migration. Hand-written files:
+//      20260102000000_invariants       (users, listings, orders, ledger)
+//      20260104000000_auth_invariants  (email_otps, refresh_tokens)
 //  - No business logic here: the state machine's legal TRANSITIONS are enforced
 //    by application code later; this schema only guarantees the states exist and
 //    that a few invariants cannot be violated no matter what the app does.
@@ -97,15 +102,18 @@ enum LedgerEntryType {
 model User {
   id        String   @id @default(uuid()) @db.Uuid
   /// Unique so one person = one account. Expected to be a campus email.
+  /// Must be stored lowercase so uniqueness is case-insensitive in practice:
+  /// CHECK (email = lower(email)) in [raw SQL]. Callers must lowercase before insert.
   email     String   @unique
   name      String
   role      UserRole @default(STUDENT)
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  listings     Listing[]
-  buyerOrders  Order[]   @relation("OrderBuyer")
-  sellerOrders Order[]   @relation("OrderSeller")
+  listings      Listing[]
+  buyerOrders   Order[]        @relation("OrderBuyer")
+  sellerOrders  Order[]        @relation("OrderSeller")
+  refreshTokens RefreshToken[]
 
   @@map("users")
 }
@@ -114,15 +122,22 @@ model User {
 // listings: an item for sale by one seller. Price in paise.
 // -----------------------------------------------------------------------------
 model Listing {
-  id          String        @id @default(uuid()) @db.Uuid
-  sellerId    String        @map("seller_id") @db.Uuid
-  title       String
-  description String
+  id                       String        @id @default(uuid()) @db.Uuid
+  sellerId                 String        @map("seller_id") @db.Uuid
+  title                    String
+  description              String
   /// Asking price in paise (integer). CHECK (price_paise > 0) in [raw SQL].
-  pricePaise  Int           @map("price_paise")
-  status      ListingStatus @default(ACTIVE)
-  createdAt   DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt   DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+  pricePaise               Int           @map("price_paise")
+  /// Seller opts in to in-person CASH orders for this listing. Off by default
+  /// (ESCROW only). Turning it on requires the seller's disclaimer acceptance:
+  /// CHECK (NOT cash_enabled OR cash_disclaimer_accepted_at IS NOT NULL) in [raw SQL].
+  cashEnabled              Boolean       @default(false) @map("cash_enabled")
+  /// When the seller accepted the "platform does not mediate cash orders"
+  /// disclaimer for this listing. Null until accepted; required if cash_enabled.
+  cashDisclaimerAcceptedAt DateTime?     @map("cash_disclaimer_accepted_at") @db.Timestamptz(3)
+  status                   ListingStatus @default(ACTIVE)
+  createdAt                DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt                DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   seller User    @relation(fields: [sellerId], references: [id])
   orders Order[]
@@ -261,4 +276,63 @@ model LedgerEntry {
   @@index([orderId])
   @@index([groupId])
   @@map("ledger_entries")
+}
+
+// -----------------------------------------------------------------------------
+// email_otps: one-time login codes sent by email (passwordless auth).
+//
+// Rules:
+//  * The 6-digit code itself is NEVER stored; code_hash is an HMAC-SHA256 of it
+//    keyed with a server secret, so a database leak does not reveal usable codes.
+//  * Not a foreign key to users: a code can be requested before the account
+//    exists (the user row is created on first successful verification).
+//  * attempts counts wrong guesses; the app locks the code at OTP_MAX_ATTEMPTS.
+//    CHECK (attempts >= 0) in [raw SQL].
+//  * consumed_at is set once on success (or when a newer code supersedes this
+//    one) so a code can never be used twice.
+//  * email is stored lowercase+trimmed: CHECK (email = lower(email)) in [raw SQL].
+//  * The index serves "latest code for this email" (resend cooldown + verify).
+// -----------------------------------------------------------------------------
+model EmailOtp {
+  id         String    @id @default(uuid()) @db.Uuid
+  email      String
+  codeHash   String    @map("code_hash")
+  expiresAt  DateTime  @map("expires_at") @db.Timestamptz(3)
+  attempts   Int       @default(0)
+  consumedAt DateTime? @map("consumed_at") @db.Timestamptz(3)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([email, createdAt])
+  @@map("email_otps")
+}
+
+// -----------------------------------------------------------------------------
+// refresh_tokens: long-lived, rotating session tokens (one row per token issued).
+//
+// Rules:
+//  * Only token_hash (HMAC-SHA256 of the opaque random token) is stored; the raw
+//    token exists only in the user's httpOnly cookie. UNIQUE so lookups are exact.
+//  * Rotation: using a token revokes it (revoked_at) and points replaced_by at
+//    its successor. The chain of replaced_by links is the token "family".
+//  * Reuse detection: presenting an already-revoked token means it was stolen or
+//    replayed, so ALL of that user's unrevoked tokens are revoked at once.
+//  * Deleting a user cascades to their tokens. CHECK (expires_at > created_at)
+//    in [raw SQL].
+// -----------------------------------------------------------------------------
+model RefreshToken {
+  id           String    @id @default(uuid()) @db.Uuid
+  userId       String    @map("user_id") @db.Uuid
+  tokenHash    String    @unique @map("token_hash")
+  expiresAt    DateTime  @map("expires_at") @db.Timestamptz(3)
+  revokedAt    DateTime? @map("revoked_at") @db.Timestamptz(3)
+  /// The token that superseded this one when it was rotated (null if not rotated).
+  replacedById String?   @map("replaced_by") @db.Uuid
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user       User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  replacedBy RefreshToken?  @relation("RefreshTokenChain", fields: [replacedById], references: [id])
+  replaces   RefreshToken[] @relation("RefreshTokenChain")
+
+  @@index([userId])
+  @@map("refresh_tokens")
 }

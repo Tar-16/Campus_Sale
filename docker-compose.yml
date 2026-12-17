@@ -23,5 +23,13 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
+  # Local email catcher. Container always listens on 1025 (SMTP) / 8025 (UI); the
+  # HOST ports are configurable and default to 1026/8026, because another local
+  # project (aam_pickles) already publishes 1025/8025.
+  mailpit:
+    image: axllent/mailpit:latest
+    ports:
+      - '${MAILPIT_SMTP_PORT:-1026}:1025'
+      - '${MAILPIT_UI_PORT:-8026}:8025'
 volumes:
   pgdata:

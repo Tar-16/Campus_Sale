@@ -1,11 +1,64 @@
-import express from 'express';
+import cookieParser from 'cookie-parser';
+import cors from 'cors';
+import express, { type ErrorRequestHandler } from 'express';
+import { ZodError } from 'zod';
+import { AuthError } from './auth/errors.js';
+import { OtpService } from './auth/otpService.js';
+import { authRouter } from './auth/routes.js';
+import { SessionService } from './auth/sessionService.js';
+import type { Config } from './config.js';
+import type { Db } from './db.js';
+import type { EmailSender } from './email/sender.js';
+import { type RateLimitStore, rateLimit } from './lib/rateLimit.js';
 
-// Skeleton only: no business logic yet.
-export function createApp() {
+export interface AppDeps {
+  config: Config;
+  db: Db;
+  emailSender: EmailSender;
+  rateLimitStore: RateLimitStore;
+}
+
+export function createApp({ config, db, emailSender, rateLimitStore }: AppDeps) {
   const app = express();
-  app.use(express.json());
+  app.disable('x-powered-by');
+
+  // Only the web app's origin may call the API with cookies.
+  app.use(cors({ origin: config.webOrigin, credentials: true }));
+  app.use(express.json({ limit: '10kb' }));
+  app.use(cookieParser());
+
   app.get('/health', (_req, res) => {
     res.json({ ok: true });
   });
+
+  const otp = new OtpService(db, config, emailSender);
+  const sessions = new SessionService(db, config);
+  app.use(
+    '/auth',
+    rateLimit({
+      store: rateLimitStore,
+      windowSeconds: config.rateLimit.windowSeconds,
+      max: config.rateLimit.maxRequests,
+      name: 'auth',
+    }),
+    authRouter({ config, db, otp, sessions }),
+  );
+
+  // Express identifies error handlers by their 4-argument signature.
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const onError: ErrorRequestHandler = (err, _req, res, _next) => {
+    if (err instanceof AuthError) {
+      res.status(err.status).json({ error: err.code, ...err.extra });
+    } else if (err instanceof ZodError) {
+      res.status(400).json({ error: 'invalid_request', issues: err.issues.map((i) => i.message) });
+    } else if ((err as { type?: string }).type === 'entity.parse.failed') {
+      res.status(400).json({ error: 'invalid_request' });
+    } else {
+      console.error(err);
+      res.status(500).json({ error: 'internal_error' });
+    }
+  };
+  app.use(onError);
+
   return app;
 }

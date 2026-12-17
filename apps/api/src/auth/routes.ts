@@ -1,0 +1,89 @@
+import { type CookieOptions, type Response, Router } from 'express';
+import { z } from 'zod';
+import type { Config } from '../config.js';
+import type { Db } from '../db.js';
+import { AuthError } from './errors.js';
+import { requireAuth } from './middleware.js';
+import type { OtpService } from './otpService.js';
+import type { SessionService } from './sessionService.js';
+
+const email = z.string().trim().toLowerCase().pipe(z.email().max(254));
+
+const requestOtpBody = z.object({ email });
+const verifyOtpBody = z.object({
+  email,
+  code: z.string().regex(/^\d{6}$/, 'code must be 6 digits'),
+  name: z.string().trim().min(1).max(100).optional(),
+});
+
+export function authRouter(deps: {
+  config: Config;
+  db: Db;
+  otp: OtpService;
+  sessions: SessionService;
+}): Router {
+  const { config, db, otp, sessions } = deps;
+  const router = Router();
+
+  // The refresh cookie is only ever sent to /auth/*, never to the rest of the API.
+  const cookieOptions: CookieOptions = {
+    httpOnly: true,
+    secure: config.cookie.secure,
+    sameSite: config.cookie.sameSite,
+    path: '/auth',
+  };
+  const setRefreshCookie = (res: Response, token: string) =>
+    res.cookie(config.cookie.name, token, {
+      ...cookieOptions,
+      maxAge: config.refresh.ttlDays * 86_400_000,
+    });
+  const clearRefreshCookie = (res: Response) => res.clearCookie(config.cookie.name, cookieOptions);
+  const publicUser = (u: { id: string; email: string; name: string; role: string }) => ({
+    id: u.id,
+    email: u.email,
+    name: u.name,
+    role: u.role,
+  });
+
+  router.post('/request-otp', async (req, res) => {
+    const body = requestOtpBody.parse(req.body);
+    await otp.requestOtp(body.email);
+    res.status(202).json({ ok: true }); // same response for new and existing users
+  });
+
+  router.post('/verify-otp', async (req, res) => {
+    const body = verifyOtpBody.parse(req.body);
+    const user = await otp.verifyOtp(body.email, body.code, body.name);
+    const session = await sessions.issue(user);
+    setRefreshCookie(res, session.refreshToken);
+    res.json({ accessToken: session.accessToken, user: publicUser(user) });
+  });
+
+  router.post('/refresh', async (req, res) => {
+    const raw = req.cookies?.[config.cookie.name] as string | undefined;
+    if (!raw) throw new AuthError('refresh_invalid', 401);
+    try {
+      const result = await sessions.rotate(raw);
+      setRefreshCookie(res, result.refreshToken);
+      res.json({ accessToken: result.accessToken, user: publicUser(result.user) });
+    } catch (err) {
+      if (err instanceof AuthError) clearRefreshCookie(res);
+      throw err;
+    }
+  });
+
+  router.post('/logout', async (req, res) => {
+    const raw = req.cookies?.[config.cookie.name] as string | undefined;
+    if (raw) await sessions.revoke(raw);
+    clearRefreshCookie(res);
+    res.status(204).end();
+  });
+
+  router.get('/me', requireAuth(config), async (req, res) => {
+    const user = await db.user.findUnique({ where: { id: req.auth!.userId } });
+    if (!user) throw new AuthError('unauthorized', 401);
+    res.json({ user: publicUser(user) });
+  });
+
+  return router;
+}
