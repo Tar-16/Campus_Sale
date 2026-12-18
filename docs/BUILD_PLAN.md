@@ -36,7 +36,7 @@ these phases implement are in [order-state-machine.md](order-state-machine.md).
       actions come from the API's `allowedEvents`. Handover code entry moved to Payments,
       since escrow orders cannot reach `paid_held` until payment capture exists.
 - [x] Tests: every legal and illegal transition, wrong actors, concurrent buyers and
-      concurrent events on real Postgres, cash disclaimer required, job idempotency.
+      concurrent events on real Postgres, cash disclaimer required, job idempotency (#4).
 
 ## Phase: Payments + Escrow (mock provider)
 
