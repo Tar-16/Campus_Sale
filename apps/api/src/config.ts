@@ -89,6 +89,14 @@ const schema = z.object({
   SEARCH_TRIGRAM_THRESHOLD: z.coerce.number().min(0).max(1).default(0.4),
   SEARCH_PAGE_SIZE: z.coerce.number().int().positive().max(100).default(24),
 
+  // Chat. Messages longer than this are refused; the database caps at 4000.
+  CHAT_MESSAGE_MAX_LENGTH: z.coerce.number().int().min(1).max(4000).default(2000),
+  // Per-user send limit (fixed window): at most MAX messages per WINDOW seconds.
+  CHAT_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(10),
+  CHAT_RATE_LIMIT_WINDOW_SECONDS: z.coerce.number().int().positive().default(10),
+  // Messages per history page (the API caps any ?limit= at 100).
+  CHAT_HISTORY_PAGE_SIZE: z.coerce.number().int().positive().max(100).default(30),
+
   SMTP_HOST: z.string().default('localhost'),
   // Host port of the local Mailpit (see docker-compose.yml).
   SMTP_PORT: z.coerce.number().int().positive().default(1026),
@@ -133,6 +141,12 @@ export interface Config {
   uploads: { dir: string; maxBytes: number };
   search: { trigramThreshold: number; defaultPageSize: number; maxPageSize: number };
   smtp: { host: string; port: number; from: string };
+  chat: {
+    messageMaxLength: number;
+    rateLimitMax: number;
+    rateLimitWindowSeconds: number;
+    historyPageSize: number;
+  };
 }
 
 export function loadConfig(env: Record<string, string | undefined> = process.env): Config {
@@ -186,5 +200,11 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
       maxPageSize: 100,
     },
     smtp: { host: e.SMTP_HOST, port: e.SMTP_PORT, from: e.EMAIL_FROM },
+    chat: {
+      messageMaxLength: e.CHAT_MESSAGE_MAX_LENGTH,
+      rateLimitMax: e.CHAT_RATE_LIMIT_MAX,
+      rateLimitWindowSeconds: e.CHAT_RATE_LIMIT_WINDOW_SECONDS,
+      historyPageSize: e.CHAT_HISTORY_PAGE_SIZE,
+    },
   };
 }

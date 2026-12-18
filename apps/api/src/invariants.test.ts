@@ -533,3 +533,86 @@ describe('payments', () => {
     ).rejects.toThrow(/handover_codes_attempts_nonnegative/);
   });
 });
+
+describe('chat and trust', () => {
+  const conversation = (listingId: string, kind: string, orderId: string | null, b = buyer) =>
+    db.query(
+      `insert into conversations(id,kind,listing_id,order_id,buyer_id,seller_id)
+       values (gen_random_uuid(),$1::"ConversationKind",$2,$3,$4,$5) returning id`,
+      [kind, listingId, orderId, b, seller],
+    );
+
+  it('one LISTING conversation per buyer per listing; kind and order_id agree', async () => {
+    const l = await listing();
+    await conversation(l, 'LISTING', null);
+    await expect(conversation(l, 'LISTING', null)).rejects.toThrow(
+      /conversations_one_listing_thread_per_buyer/,
+    );
+    await conversation(l, 'LISTING', null, buyer2);
+    await expect(conversation(l, 'ORDER', null)).rejects.toThrow(/conversations_kind_order/);
+  });
+
+  it('rejects empty and oversized messages', async () => {
+    const c = (await conversation(await listing(), 'LISTING', null)).rows[0] as { id: string };
+    for (const body of ['', 'x'.repeat(4001)]) {
+      await expect(
+        db.query(
+          `insert into messages(id,conversation_id,sender_id,body) values (gen_random_uuid(),$1,$2,$3)`,
+          [c.id, buyer, body],
+        ),
+      ).rejects.toThrow(/messages_body_length/);
+    }
+  });
+
+  it('reviews: rating 1-5, never of oneself, one per side per order', async () => {
+    const l = await listing({ cashEnabled: true, disclaimer: true });
+    await order(l, 'completed', 'CASH', { disclaimers: true });
+    const { id: orderId } = (
+      await db.query<{ id: string }>(`select id from orders where listing_id = $1`, [l])
+    ).rows[0]!;
+    const review = (rating: number, reviewer = buyer, reviewee = seller) =>
+      db.query(
+        `insert into reviews(id,order_id,reviewer_id,reviewee_id,reviewee_role,rating)
+         values (gen_random_uuid(),$1,$2,$3,'SELLER',$4)`,
+        [orderId, reviewer, reviewee, rating],
+      );
+    await expect(review(0)).rejects.toThrow(/reviews_rating_range/);
+    await expect(review(6)).rejects.toThrow(/reviews_rating_range/);
+    await expect(review(5, buyer, buyer)).rejects.toThrow(/reviews_not_self/);
+    await review(5);
+    await expect(review(4)).rejects.toThrow(/reviews_order_id_reviewer_id_key/);
+  });
+
+  it('reports: target matches type, not self, one open per reporter and target', async () => {
+    const l = await listing();
+    const report = (type: string, listingId: string | null, userId: string | null) =>
+      db.query(
+        `insert into reports(id,reporter_id,target_type,listing_id,target_user_id,reason)
+         values (gen_random_uuid(),$1,$2::"ReportTarget",$3,$4,'SPAM')`,
+        [buyer, type, listingId, userId],
+      );
+    await expect(report('LISTING', null, seller)).rejects.toThrow(/reports_target_matches_type/);
+    await expect(report('USER', null, buyer)).rejects.toThrow(/reports_not_self/);
+    await report('LISTING', l, null);
+    await expect(report('LISTING', l, null)).rejects.toThrow(/reports_one_open_per_listing/);
+    await db.query(
+      `update reports set status = 'DISMISSED', resolved_at = now() where listing_id = $1`,
+      [l],
+    );
+    await report('LISTING', l, null);
+  });
+
+  it('one unread message notification per user and conversation', async () => {
+    const c = (await conversation(await listing(), 'LISTING', null)).rows[0] as { id: string };
+    const note = () =>
+      db.query(
+        `insert into notifications(id,user_id,type,body,link,conversation_id)
+         values (gen_random_uuid(),$1,'NEW_MESSAGE','b','/m',$2)`,
+        [seller, c.id],
+      );
+    await note();
+    await expect(note()).rejects.toThrow(/notifications_one_unread_per_conversation/);
+    await db.query(`update notifications set read_at = now() where conversation_id = $1`, [c.id]);
+    await note();
+  });
+});
