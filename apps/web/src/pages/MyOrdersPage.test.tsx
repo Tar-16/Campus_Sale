@@ -1,7 +1,8 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ApiClient } from '../lib/api';
+import { Route, Routes } from 'react-router';
+import { ApiError, type ApiClient } from '../lib/api';
 import { order } from '../test/orders';
 import { renderPage, stubApi } from '../test/render';
 import { MyOrdersPage } from './MyOrdersPage';
@@ -43,16 +44,73 @@ describe('MyOrdersPage', () => {
     expect(within(card).queryByRole('button', { name: /confirm meetup/i })).toBeNull();
   });
 
-  it('shows a disabled Pay placeholder for an unpaid escrow order', async () => {
+  it('Pay opens a payment with one idempotency key and goes to the checkout', async () => {
     ordersSpy.mockResolvedValue({
       items: [
         order({ status: 'pending_payment', paymentMode: 'ESCROW', allowedEvents: ['cancel'] }),
       ],
     });
-    render();
+    const open = vi.fn().mockResolvedValue({
+      payment: {
+        id: 'p1',
+        orderId: 'o1',
+        status: 'created',
+        amountPaise: 420000,
+        provider: 'mock',
+      },
+      checkout: { provider: 'mock', url: `${window.location.origin}/checkout/mock/mock_pay_1` },
+    });
+    vi.spyOn(api, 'openPayment').mockImplementation(open as unknown as ApiClient['openPayment']);
+    const u = userEvent.setup();
+    renderPage(
+      <Routes>
+        <Route path="/orders" element={<MyOrdersPage />} />
+        <Route path="/checkout/mock/:id" element={<p>checkout page</p>} />
+      </Routes>,
+      { api, route: '/orders' },
+    );
+
     const pay = await screen.findByRole('button', { name: /pay ₹4,200/i });
-    expect(pay).toHaveProperty('disabled', true);
+    expect(pay).toHaveProperty('disabled', false);
     expect(screen.getByText('Awaiting payment')).toBeTruthy();
+    await u.click(pay);
+    expect(await screen.findByText('checkout page')).toBeTruthy();
+    expect(open).toHaveBeenCalledWith('o1', expect.stringMatching(/^[0-9a-f-]{36}$/));
+  });
+
+  it('a failed attempt to open checkout shows why', async () => {
+    ordersSpy.mockResolvedValue({
+      items: [
+        order({ status: 'pending_payment', paymentMode: 'ESCROW', allowedEvents: ['cancel'] }),
+      ],
+    });
+    vi.spyOn(api, 'openPayment').mockRejectedValue(new ApiError(409, 'order_expired'));
+    const u = userEvent.setup();
+    render();
+    await u.click(await screen.findByRole('button', { name: /pay ₹4,200/i }));
+    expect((await screen.findByRole('alert')).textContent).toMatch(/reservation has lapsed/i);
+  });
+
+  it('a paid escrow order links to its handover page instead of showing buttons for it', async () => {
+    ordersSpy.mockResolvedValue({
+      items: [
+        order({
+          status: 'paid_held',
+          paymentMode: 'ESCROW',
+          viewerRole: 'seller',
+          allowedEvents: ['confirm_handover', 'cancel'],
+        }),
+      ],
+    });
+    render();
+    const card = (await screen.findByText('Hero Sprint Pro cycle')).closest('li')!;
+    expect(
+      within(card)
+        .getByRole('link', { name: /enter handover code/i })
+        .getAttribute('href'),
+    ).toBe('/orders/o1');
+    expect(within(card).queryByRole('button', { name: /confirm handover/i })).toBeNull();
+    expect(within(card).getByRole('button', { name: /cancel order/i })).toBeTruthy();
   });
 
   it('shows no actions on a finished order', async () => {

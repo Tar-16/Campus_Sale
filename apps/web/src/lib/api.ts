@@ -8,6 +8,14 @@ import type {
   ListingSummary,
 } from './listings';
 import type { Order, OrderEvent, OrderTab, PaymentMode } from './orders';
+import type {
+  AppliedPayment,
+  CheckoutResult,
+  Dispute,
+  Earnings,
+  MockCheckout,
+  OpenedPayment,
+} from './payments';
 
 export interface PublicUser {
   id: string;
@@ -307,6 +315,79 @@ export class ApiClient {
     return this.request<{ order: Order }>(`/orders/${id}/events`, {
       method: 'POST',
       json: { event },
+    });
+  }
+
+  // --- Payments --------------------------------------------------------------
+
+  /**
+   * Opens a payment attempt. `idempotencyKey` names the attempt: sending the
+   * same key again (a double click, a retry) returns the same checkout.
+   */
+  openPayment(orderId: string, idempotencyKey: string) {
+    return this.request<OpenedPayment>(`/payments/${orderId}`, {
+      method: 'POST',
+      headers: { 'Idempotency-Key': idempotencyKey },
+    });
+  }
+
+  /** Hands the provider's signed checkout result to the API, which verifies it. */
+  submitCheckoutResult(result: CheckoutResult) {
+    return this.request<AppliedPayment>('/payments/checkout-result', {
+      method: 'POST',
+      json: { result },
+    });
+  }
+
+  /** The mock provider's hosted page: what it shows. */
+  mockCheckout(providerPaymentId: string) {
+    return this.request<{ payment: MockCheckout }>(`/mock-gateway/payments/${providerPaymentId}`);
+  }
+
+  /** The mock provider's hosted page: the buyer pressed a button. */
+  completeMockCheckout(providerPaymentId: string, outcome: 'success' | 'failure') {
+    return this.request<{ result: CheckoutResult }>(
+      `/mock-gateway/payments/${providerPaymentId}/complete`,
+      { method: 'POST', json: { outcome } },
+    );
+  }
+
+  // --- Escrow ----------------------------------------------------------------
+
+  /** Buyer: a new handover code. Replaces any code shown before. */
+  issueHandoverCode(orderId: string) {
+    return this.request<{ code: string; maxAttempts: number }>(`/orders/${orderId}/handover-code`, {
+      method: 'POST',
+    });
+  }
+
+  /** Seller: the buyer's code, to complete the order and release the funds. */
+  submitHandoverCode(orderId: string, code: string) {
+    return this.request<{ order: Order }>(`/orders/${orderId}/handover`, {
+      method: 'POST',
+      json: { code },
+    });
+  }
+
+  raiseDispute(orderId: string, reason: string) {
+    return this.request<{ order: Order }>(`/orders/${orderId}/dispute`, {
+      method: 'POST',
+      json: { reason },
+    });
+  }
+
+  earnings() {
+    return this.request<Earnings>('/earnings');
+  }
+
+  adminDisputes() {
+    return this.request<{ items: Dispute[] }>('/admin/disputes');
+  }
+
+  resolveDispute(orderId: string, decision: 'refund' | 'release', note: string) {
+    return this.request<{ order: Order }>(`/admin/disputes/${orderId}/resolve`, {
+      method: 'POST',
+      json: { decision, note },
     });
   }
 }
