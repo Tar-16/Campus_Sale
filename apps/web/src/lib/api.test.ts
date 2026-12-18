@@ -131,3 +131,25 @@ describe('ApiClient', () => {
     expect(signedOut).toHaveBeenCalledOnce();
   });
 });
+
+describe('ApiClient and a banned account', () => {
+  it('a 403 account_banned ends the session instead of refreshing', async () => {
+    const { api, calls } = clientWith(() => json({ error: 'account_banned' }, 403));
+    api.setAccessToken('tok');
+    const signedOut = vi.fn();
+    api.subscribe({ onSignedOut: signedOut });
+
+    await expect(api.me()).rejects.toMatchObject({ status: 403, code: 'account_banned' });
+    expect(signedOut).toHaveBeenCalledTimes(1);
+    expect(api.hasAccessToken()).toBe(false);
+    // No refresh attempt: a ban is not an expired token.
+    expect(calls.map((c) => c.path)).toEqual(['/auth/me']);
+  });
+
+  it('an ordinary 403 leaves the session alone', async () => {
+    const { api } = clientWith(() => json({ error: 'forbidden' }, 403));
+    api.setAccessToken('tok');
+    await expect(api.me()).rejects.toBeInstanceOf(ApiError);
+    expect(api.hasAccessToken()).toBe(true);
+  });
+});

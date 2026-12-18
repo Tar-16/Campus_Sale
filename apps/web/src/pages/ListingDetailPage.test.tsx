@@ -108,3 +108,60 @@ describe('ListingDetailPage', () => {
     expect(await screen.findByText('Sold')).toBeTruthy();
   });
 });
+
+describe('ListingDetailPage trust features', () => {
+  it("shows the seller's rating and links to their profile", async () => {
+    vi.spyOn(api, 'listing').mockResolvedValue({
+      listing: listing({
+        seller: { id: 'u2', name: 'Rohan Mehta', rating: { average: 4.5, count: 2 } },
+      }),
+    });
+    render();
+    const link = await screen.findByRole('link', { name: 'Rohan Mehta' });
+    expect(link.getAttribute('href')).toBe('/users/u2');
+    expect(screen.getByLabelText('Rated 4.5 out of 5 from 2 reviews')).toBeTruthy();
+  });
+
+  it('"Message seller" opens the conversation', async () => {
+    vi.spyOn(api, 'listing').mockResolvedValue({ listing: listing() });
+    const open = vi.spyOn(api, 'openListingConversation').mockResolvedValue({
+      conversation: { id: 'c1' } as Awaited<
+        ReturnType<ApiClient['openListingConversation']>
+      >['conversation'],
+    });
+    const u = userEvent.setup();
+    render();
+    await u.click(await screen.findByRole('button', { name: 'Message seller' }));
+    await waitFor(() => expect(open).toHaveBeenCalledWith('l1'));
+  });
+
+  it('reports the listing with a reason', async () => {
+    vi.spyOn(api, 'listing').mockResolvedValue({ listing: listing() });
+    const report = vi
+      .spyOn(api, 'report')
+      .mockResolvedValue({ report: { id: 'r1', status: 'OPEN' } });
+    const u = userEvent.setup();
+    render();
+    await u.click(await screen.findByRole('button', { name: 'Report this listing' }));
+    await u.selectOptions(screen.getByLabelText('What is wrong?'), 'PROHIBITED_ITEM');
+    await u.click(screen.getByRole('button', { name: 'Send report' }));
+    await waitFor(() =>
+      expect(report).toHaveBeenCalledWith({
+        targetType: 'LISTING',
+        targetId: 'l1',
+        reason: 'PROHIBITED_ITEM',
+        details: '',
+      }),
+    );
+    expect(await screen.findByText(/An admin will review/)).toBeTruthy();
+  });
+
+  it('the seller sees a moderator-hidden listing marked as such and no message button', async () => {
+    vi.spyOn(api, 'listing').mockResolvedValue({
+      listing: listing({ hidden: true, seller: { id: testUser.id, name: testUser.name } }),
+    });
+    render();
+    expect(await screen.findByText('Hidden by a moderator')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Message seller' })).toBeNull();
+  });
+});

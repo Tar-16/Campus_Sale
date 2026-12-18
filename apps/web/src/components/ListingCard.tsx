@@ -1,5 +1,6 @@
 import { Link } from 'react-router';
 import { CONDITION_LABELS, formatAge, formatPrice, type ListingSummary } from '../lib/listings';
+import { RatingBadge } from './Reviews';
 import { Badge } from './ui';
 
 /**
@@ -72,6 +73,7 @@ export function ListingCard({ listing }: { listing: ListingSummary }) {
         <p className="truncate text-xs text-slate-500">
           {listing.location} · {formatAge(listing.createdAt)}
         </p>
+        {listing.seller.rating.count > 0 ? <RatingBadge rating={listing.seller.rating} /> : null}
       </div>
     </Link>
   );

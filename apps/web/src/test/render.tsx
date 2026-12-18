@@ -48,7 +48,7 @@ export function summary(overrides: Partial<ListingSummary> = {}): ListingSummary
     sellBy: null,
     cashEnabled: false,
     createdAt: new Date(Date.now() - 3_600_000).toISOString(),
-    seller: { id: 'u2', name: 'Rohan Mehta' },
+    seller: { id: 'u2', name: 'Rohan Mehta', rating: { average: null, count: 0 } },
     category: { slug: 'cycles', name: 'Cycles' },
     coverImageUrl: null,
     imageCount: 0,
@@ -56,8 +56,16 @@ export function summary(overrides: Partial<ListingSummary> = {}): ListingSummary
   };
 }
 
-export function listing(overrides: Partial<Listing> = {}): Listing {
-  const { seller, category, ...rest } = overrides;
+const NO_RATING = { average: null, count: 0 };
+
+/** A listing; `seller` may leave out the rating (it defaults to no reviews). */
+export function listing(
+  overrides: Partial<Omit<Listing, 'seller'>> & {
+    seller?: { id: string; name: string; rating?: Listing['seller']['rating'] };
+  } = {},
+): Listing {
+  const { seller: s, category, ...rest } = overrides;
+  const seller = s ? { rating: NO_RATING, ...s } : undefined;
   return {
     id: 'l1',
     title: 'Hero Sprint Pro cycle',
@@ -68,8 +76,9 @@ export function listing(overrides: Partial<Listing> = {}): Listing {
     sellBy: null,
     cashEnabled: false,
     status: 'ACTIVE',
+    hidden: false,
     createdAt: new Date(Date.now() - 3_600_000).toISOString(),
-    seller: seller ?? { id: 'u2', name: 'Rohan Mehta' },
+    seller: seller ?? { id: 'u2', name: 'Rohan Mehta', rating: NO_RATING },
     category: category ?? { slug: 'cycles', name: 'Cycles' },
     images: [],
     ...rest,
