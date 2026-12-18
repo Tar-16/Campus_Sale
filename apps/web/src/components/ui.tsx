@@ -144,6 +144,9 @@ export function SectionTitle({ children }: { children: ReactNode }) {
 export const controlClass =
   'border-2 border-ink bg-white px-3.5 text-base text-ink placeholder:text-muted disabled:border-off-line disabled:bg-photo disabled:text-off';
 
+/** A select: the same box, with room on the right for the arrow. */
+export const selectClass = `select-arrow ${controlClass} pr-9`;
+
 /**
  * Label, control and hint, wired together for assistive technology.
  *
@@ -234,7 +237,7 @@ export function Select({
         {...props}
         id={inputId}
         {...(hint ? { 'aria-describedby': `${inputId}-hint` } : {})}
-        className={`select-arrow min-h-12 w-full ${controlClass} ${className}`}
+        className={`min-h-12 w-full ${selectClass} ${className}`}
       >
         {children}
       </select>
