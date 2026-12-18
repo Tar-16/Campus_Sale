@@ -53,7 +53,7 @@ these phases implement are in [order-state-machine.md](order-state-machine.md).
 - [x] Tests: duplicate webhooks change nothing, a bad signature is rejected, debits equal
       credits for every movement, auto-release after the dispute window; also the
       callback/webhook race, payment after expiry refunded, retry after a failed payment,
-      handover attempt limit and dispute resolution both ways.
+      handover attempt limit and dispute resolution both ways (#5).
 
 ## Phase: Chat + Trust
 
