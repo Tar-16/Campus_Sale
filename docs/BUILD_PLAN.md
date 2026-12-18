@@ -93,7 +93,7 @@ these phases implement are in [order-state-machine.md](order-state-machine.md).
 ## Phase: Noticeboard UI
 
 - [x] The whole web app restyled as a campus noticeboard: new colours, type, header, listing
-      cards, order page and toasts. Visual only, with no API or data changes.
+      cards, order page and toasts. Visual only, with no API or data changes (#8).
 
 ## Skipped or only partly done
 
