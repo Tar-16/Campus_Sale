@@ -1,5 +1,7 @@
 # Campus Sale
 
+![The landing page: "The seller gets paid when the item is in your hands", beside a sample handover code](docs/screenshots/landing.png)
+
 [![CI](https://github.com/Tar-16/Campus_Sale/actions/workflows/ci.yml/badge.svg)](https://github.com/Tar-16/Campus_Sale/actions/workflows/ci.yml)
 
 A second-hand marketplace for one college, with escrow. Students sell cycles,
@@ -17,9 +19,60 @@ money is still held, and an admin decides.
 
 **Demo video:** _link to add_
 
-| Browse              | Handover            | Admin               |
-| ------------------- | ------------------- | ------------------- |
-| _screenshot to add_ | _screenshot to add_ | _screenshot to add_ |
+## Tour
+
+One sale from search to payout, as both people see it.
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/browse.png" alt="Browse page with a search for cycle, filters applied and three results"><br>
+      <b>1. Browse.</b> Kabir searches for a used cycle.
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/listing.png" alt="Listing page for a Hero Sprint Pro 26T cycle at ₹4,200"><br>
+      <b>2. Listing.</b> Price, seller rating, where to meet.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/checkout.png" alt="Mock checkout page for ₹4,200, marked as a test payment"><br>
+      <b>3. Checkout.</b> Kabir pays; the money is held.
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/chat.png" alt="Chat between the buyer and the seller about the order"><br>
+      <b>4. Chat.</b> The two arrange to meet.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/order-held-in-escrow.png" alt="Order page held in escrow, showing the buyer a 6-digit handover code"><br>
+      <b>5. Handover code.</b> Only the buyer sees it.
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/seller-enters-code.png" alt="The same order for the seller, with the code typed in"><br>
+      <b>6. Handover.</b> Aarav, the seller, enters it.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/order-completed.png" alt="Completed order with all four progress steps ticked"><br>
+      <b>7. Completed.</b> The payment is released.
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/earnings.png" alt="Earnings page with ₹6,250 released and ₹1,800 held in escrow"><br>
+      <b>8. Earnings.</b> Aarav's total includes the ₹4,200.
+    </td>
+  </tr>
+</table>
+
+**Admin.** If the buyer raises a dispute, an admin decides who gets the held money.
+
+![Admin page with two open disputes, each with refund and release buttons](docs/screenshots/admin-disputes.png)
+
+**Mobile.** The same pages at 390px, with the tabs folded into a menu.
+
+<img src="docs/screenshots/browse-mobile.png" alt="Browse page on a 390px wide phone" width="260">
 
 ## Features
 
@@ -232,7 +285,7 @@ use `npm run db:migrate -w @campus-sale/api`.
 | Suite      | Tests | Covers                                                                                                                           |
 | ---------- | ----- | -------------------------------------------------------------------------------------------------------------------------------- |
 | API        | 536   | Every legal and illegal transition, payments, auth, chat, moderation, malformed input on every route, database invariants, races |
-| Web        | 115   | Pages and components against a stubbed API                                                                                       |
+| Web        | 128   | Pages and components against a stubbed API                                                                                       |
 | End to end | 4     | A full escrow sale in two browsers; every page at 375px, checked for overflow and with axe                                       |
 
 ```bash

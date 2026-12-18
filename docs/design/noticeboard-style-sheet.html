@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Noticeboard style sheet</title>
+</head>
+<body>
+<!-- Design reference for Campus Sale (noticeboard style). Visual spec only: match colours, fonts, spacing and components; do not copy this markup verbatim. -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Work+Sans:wght@400;500;600&family=JetBrains+Mono:wght@500&display=swap">
+<style>
+body{margin:0}
+.cd{font-family:'Barlow Condensed',sans-serif}
+.mono{font-family:'JetBrains Mono',monospace;font-size:12px;color:#5B5346}
+.sec{font-family:'Barlow Condensed',sans-serif;font-weight:800;font-size:28px;letter-spacing:.04em;margin:0 0 16px;padding-bottom:8px;border-bottom:2px solid #1A1714}
+.sw{display:flex;flex-direction:column;gap:6px}
+.sw div{height:72px;border:2px solid #1A1714}
+.btn{height:48px;padding:0 22px;font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:18px;letter-spacing:.06em;border:2px solid #1A1714}
+.chip{min-height:44px;padding:0 16px;border:2px solid #1A1714;background:transparent;color:#1A1714;font-family:'Work Sans',sans-serif;font-size:15px}
+.cell{display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+</style>
+<div style="min-height: 1400px; background: #F2EBDD; font-family: 'Work Sans', sans-serif; color: #1A1714; padding: 48px 56px; box-sizing: border-box">
+  <p class="cd" style="margin: 0; font-weight: 700; font-size: 18px; letter-spacing: 0.12em; color: #C62D24">CAMPUS SALE · DESIGN REFERENCE</p>
+  <h1 class="cd" style="margin: 4px 0 40px; font-weight: 800; font-size: 64px; line-height: 1">NOTICEBOARD STYLE SHEET</h1>
+
+  <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 48px 56px">
+
+    <section>
+      <h2 class="sec">COLOURS</h2>
+      <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px">
+        <div class="sw"><div style="background: #F2EBDD"></div><strong style="font-size: 14px">Paper</strong><span class="mono">#F2EBDD · page bg</span></div>
+        <div class="sw"><div style="background: #FFFDF7"></div><strong style="font-size: 14px">Card</strong><span class="mono">#FFFDF7 · cards, panels</span></div>
+        <div class="sw"><div style="background: #1A1714"></div><strong style="font-size: 14px">Ink</strong><span class="mono">#1A1714 · text, borders</span></div>
+        <div class="sw"><div style="background: #5B5346"></div><strong style="font-size: 14px">Muted</strong><span class="mono">#5B5346 · meta text</span></div>
+        <div class="sw"><div style="background: #C62D24"></div><strong style="font-size: 14px">Marker red</strong><span class="mono">#C62D24 · CTA, price</span></div>
+        <div class="sw"><div style="background: #FF6B5E"></div><strong style="font-size: 14px">Red on ink</strong><span class="mono">#FF6B5E · header only</span></div>
+        <div class="sw"><div style="background: #FFF6C9"></div><strong style="font-size: 14px">Sticky note</strong><span class="mono">#FFF6C9 · notes, toasts</span></div>
+        <div class="sw"><div style="background: rgba(233,196,106,0.75)"></div><strong style="font-size: 14px">Tape</strong><span class="mono">#E9C46A @ 75%</span></div>
+        <div class="sw"><div style="background: #2A2521"></div><strong style="font-size: 14px">Tab bar</strong><span class="mono">#2A2521 · nav row</span></div>
+        <div class="sw"><div style="background: #D8CDB8"></div><strong style="font-size: 14px">Rule</strong><span class="mono">#D8CDB8 · dividers</span></div>
+        <div class="sw"><div style="background: #2E7D4F"></div><strong style="font-size: 14px">Done green</strong><span class="mono">#2E7D4F · completed</span></div>
+        <div class="sw"><div style="background: #E4DACA"></div><strong style="font-size: 14px">Photo bg</strong><span class="mono">#E4DACA · image slot</span></div>
+      </div>
+    </section>
+
+    <section>
+      <h2 class="sec">TYPE</h2>
+      <div style="display: flex; flex-direction: column; gap: 14px">
+        <div style="display: flex; align-items: baseline; gap: 16px"><span class="cd" style="font-weight: 800; font-size: 68px; line-height: 0.95">DISPLAY</span><span class="mono">Barlow Condensed 800 · 68/0.95 · caps</span></div>
+        <div style="display: flex; align-items: baseline; gap: 16px"><span class="cd" style="font-weight: 700; font-size: 26px">CARD TITLE</span><span class="mono">Barlow Condensed 700 · 26/1.05 · caps</span></div>
+        <div style="display: flex; align-items: baseline; gap: 16px"><span class="cd" style="font-weight: 700; font-size: 18px; letter-spacing: 0.12em; color: #C62D24">EYEBROW LABEL</span><span class="mono">Barlow Condensed 700 · 18 · +0.12em</span></div>
+        <div style="display: flex; align-items: baseline; gap: 16px"><span style="font-size: 16px">Body text for descriptions and messages.</span><span class="mono">Work Sans 400 · 16/1.5</span></div>
+        <div style="display: flex; align-items: baseline; gap: 16px"><span style="font-size: 14px; color: #5B5346">Good · Hostel 3 · 2 days ago</span><span class="mono">Work Sans 400 · 14 · muted</span></div>
+        <div style="display: flex; align-items: baseline; gap: 16px"><span class="cd" style="font-weight: 800; font-size: 26px; color: #FFFFFF; background: #C62D24; padding: 4px 12px">₹3,200</span><span class="mono">Price: Barlow Condensed 800 · 26 · on red</span></div>
+      </div>
+    </section>
+
+    <section>
+      <h2 class="sec">BUTTONS</h2>
+      <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px">
+        <div class="cell"><button class="btn" style="background: #C62D24; border-color: #C62D24; color: #FFFFFF">+ PIN A LISTING</button><span class="mono">Primary · red · one per screen</span></div>
+        <div class="cell"><button class="btn" style="background: #1A1714; color: #F2EBDD">SEARCH</button><span class="mono">Solid · ink</span></div>
+        <div class="cell"><button class="btn" style="background: transparent; color: #1A1714">LOAD MORE</button><span class="mono">Outline · secondary</span></div>
+        <div class="cell"><button class="btn" style="background: #1A1714; color: #F2EBDD; outline: 3px solid #C62D24; outline-offset: 3px">FOCUSED</button><span class="mono">Focus: 3px red outline, 3px offset</span></div>
+        <div class="cell"><button class="btn" disabled style="background: #E4DACA; border-color: #B9AE9A; color: #6E6556">DISABLED</button><span class="mono">Disabled · photo bg + muted</span></div>
+        <div class="cell"><button class="btn" style="background: transparent; border-color: #C62D24; color: #C62D24">RAISE DISPUTE</button><span class="mono">Danger · red outline</span></div>
+      </div>
+    </section>
+
+    <section>
+      <h2 class="sec">CHIPS, INPUTS, BADGES</h2>
+      <div style="display: flex; flex-direction: column; gap: 18px">
+        <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px">
+          <button class="chip" style="background: #1A1714; color: #F2EBDD; font-weight: 600">✓ Selected</button>
+          <button class="chip">Default</button>
+          <button class="chip" style="border-style: dashed">Cash on meetup OK</button>
+          <span class="mono">chips: 44px tall, 2px ink border</span>
+        </div>
+        <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px">
+          <label for="t1" style="position: absolute; left: -9999px">Example input</label>
+          <input id="t1" placeholder="Search for a cycle…" style="width: 240px; height: 48px; padding: 0 14px; border: 2px solid #1A1714; background: #FFFFFF; font-size: 15px">
+          <label for="t2" style="position: absolute; left: -9999px">Example focused input</label>
+          <input id="t2" value="Focused" style="width: 180px; height: 48px; padding: 0 14px; border: 2px solid #1A1714; background: #FFFFFF; font-size: 15px; outline: 3px solid #C62D24; outline-offset: 2px">
+          <span class="mono">inputs: white, 2px ink, square</span>
+        </div>
+        <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px">
+          <span style="padding: 2px 6px; border: 1.5px solid #1A1714; font-size: 12px; font-weight: 600">✓ VERIFIED</span>
+          <span style="padding: 2px 6px; border: 1.5px dashed #1A1714; font-size: 12px">CASH OK</span>
+          <span class="cd" style="padding: 3px 8px; background: #1A1714; color: #F2EBDD; font-weight: 700; font-size: 14px; letter-spacing: 0.08em">HELD IN ESCROW</span>
+          <span class="cd" style="padding: 3px 8px; background: #2E7D4F; color: #FFFFFF; font-weight: 700; font-size: 14px; letter-spacing: 0.08em">COMPLETED</span>
+          <span class="cd" style="padding: 3px 8px; border: 2px solid #C62D24; color: #C62D24; font-weight: 700; font-size: 14px; letter-spacing: 0.08em">DISPUTED</span>
+          <span class="cd" style="padding: 3px 8px; border: 2px solid #5B5346; color: #5B5346; font-weight: 700; font-size: 14px; letter-spacing: 0.08em">EXPIRED</span>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2 class="sec">LISTING CARD ANATOMY</h2>
+      <div style="display: flex; gap: 28px; align-items: flex-start">
+        <article style="position: relative; width: 280px; flex-shrink: 0; background: #FFFDF7; padding: 12px 12px 16px; box-shadow: 0 3px 0 rgba(26,23,20,0.12); transform: rotate(-1.2deg)">
+          <div aria-hidden="true" style="position: absolute; top: -10px; left: 50%; width: 80px; height: 20px; margin-left: -40px; background: rgba(233,196,106,0.75); transform: rotate(2deg)"></div>
+          <div style="width: 100%; aspect-ratio: 4 / 3; background: #E4DACA"></div>
+          <div class="cd" style="position: absolute; top: 20px; right: 2px; background: #C62D24; color: #FFFFFF; padding: 4px 10px; transform: rotate(4deg); font-weight: 800; font-size: 22px">₹950</div>
+          <h3 class="cd" style="margin: 12px 0 4px; font-weight: 700; font-size: 22px; line-height: 1.05">CASIO FX-991EX</h3>
+          <p style="margin: 0; font-size: 13px; color: #5B5346">Good · CSE block · 1 day ago</p>
+        </article>
+        <ol style="margin: 0; padding-left: 20px; font-size: 14px; line-height: 1.7">
+          <li><strong>Tape</strong> 90×22, centred, -3° to 3°</li>
+          <li><strong>Card</strong> rotates -1.2° to 1.2° by index (fixed, not random); straightens + lifts 4px on hover</li>
+          <li><strong>Photo</strong> 4:3, object-fit cover</li>
+          <li><strong>Price sticker</strong> red, top-right, overlaps photo edge, rotated ±4°</li>
+          <li><strong>Save</strong> 44px square, top-left of photo; filled red when saved</li>
+          <li><strong>Title</strong> caps condensed, then meta line, then seller + ✓ VERIFIED + rating</li>
+        </ol>
+      </div>
+    </section>
+
+    <section>
+      <h2 class="sec">NOTES, TOASTS, EMPTY STATES</h2>
+      <div style="display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start">
+        <div style="background: #FFF6C9; padding: 16px 18px; width: 230px; transform: rotate(1.5deg); box-shadow: 0 2px 0 rgba(26,23,20,0.15); font-size: 14px; line-height: 1.45"><strong>Toast:</strong> Listing pinned. Buyers can see it now.</div>
+        <div style="background: #FFFDF7; border: 2px dashed #CBBFA8; padding: 24px; width: 230px; text-align: center">
+          <p class="cd" style="margin: 0; font-weight: 800; font-size: 22px">NOTHING SAVED YET</p>
+          <p style="margin: 6px 0 14px; font-size: 14px; color: #5B5346">Tap the bookmark on any listing to keep it here.</p>
+          <a href="#" class="cd" style="display: inline-block; padding: 10px 16px; background: #1A1714; color: #F2EBDD; text-decoration: none; font-weight: 700; letter-spacing: 0.06em">BROWSE LISTINGS</a>
+        </div>
+      </div>
+      <p style="margin: 18px 0 0; font-size: 14px; color: #5B5346">Shape rules: square corners everywhere (avatar is the only circle). Card shadow <span class="mono">0 3px 0 rgba(26,23,20,.12)</span>. No gradients, no emoji, no pastel placeholder blocks.</p>
+    </section>
+
+  </div>
+</div>
+</body>
+</html>
