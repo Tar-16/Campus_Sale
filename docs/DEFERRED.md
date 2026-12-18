@@ -106,9 +106,9 @@ Tick an item off when it is done, and add a short note or link to the commit.
   - *Current:* fails open (OTP limits are still enforced in Postgres).
   - *To do:* decide per route whether to fail open or closed, document it in the auth ADR.
 
-- [ ] **Screenshots and a demo video**
-  - *Current:* the README has placeholders.
-  - *To do:* run `npm run demo:reset`, take the screenshots, record the escrow flow.
+- [ ] **Demo video**
+  - *Current:* the README has screenshots and a placeholder for the video.
+  - *To do:* run `npm run demo:reset` and record the escrow flow.
 
 ## Security
 
