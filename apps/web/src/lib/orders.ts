@@ -1,5 +1,7 @@
 /** Order types and labels. Mirrors the API (apps/api/src/orders). */
 
+import { formatDateTime } from './listings';
+
 export type PaymentMode = 'ESCROW' | 'CASH';
 export type OrderTab = 'buying' | 'selling';
 
@@ -106,5 +108,44 @@ export function orderErrorMessage(code: string): string {
       return 'The handover has started, so this order can no longer be cancelled.';
     default:
       return 'Something went wrong. Please try again.';
+  }
+}
+
+/** One line on what happens next, from the viewer's side. */
+export function nextStep(order: Order): string {
+  const other = order.viewerRole === 'buyer' ? order.seller.name : order.buyer.name;
+  const deadline = order.expiresAt ? formatDateTime(order.expiresAt) : null;
+  switch (order.status) {
+    case 'pending_payment':
+      return order.viewerRole === 'buyer'
+        ? `Pay by ${deadline} or the reservation lapses.`
+        : `Waiting for ${other} to pay (until ${deadline}).`;
+    case 'paid_held':
+      return order.viewerRole === 'buyer'
+        ? `Paid; the money is held until you have the item. Meet ${other} at ${order.listing.location} and show your handover code.`
+        : `${other} has paid; the money is held for you. Meet at ${order.listing.location} and enter their handover code to get paid.`;
+    case 'disputed':
+      return 'A dispute is open. An admin will decide whether to refund or release the money.';
+    case 'reserved': {
+      const mine = order.viewerRole === 'buyer' ? order.buyerConfirmedAt : order.sellerConfirmedAt;
+      const theirs =
+        order.viewerRole === 'buyer' ? order.sellerConfirmedAt : order.buyerConfirmedAt;
+      if (mine && !theirs) return `You confirmed. Waiting for ${other} to confirm too.`;
+      if (theirs && !mine) return `${other} confirmed the meetup. Confirm once you have met.`;
+      return `Meet ${other} at ${order.listing.location} and pay in cash by ${deadline}.`;
+    }
+    case 'completed':
+      if (order.paymentMode === 'CASH') return 'You both confirmed the meetup.';
+      return order.viewerRole === 'buyer'
+        ? 'Handover complete. Enjoy your purchase.'
+        : 'Handover complete. The payment has been released to you.';
+    case 'refunded':
+      return 'The buyer got the full amount back.';
+    case 'expired':
+      return 'Nobody was charged: the payment did not arrive in time.';
+    case 'cancelled':
+      return 'This order was cancelled before any money moved.';
+    case 'no_show':
+      return 'The meetup was not confirmed in time, so the reservation lapsed.';
   }
 }

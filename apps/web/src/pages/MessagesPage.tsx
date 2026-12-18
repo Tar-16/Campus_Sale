@@ -1,12 +1,18 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router';
 import { ChatPanel } from '../components/ChatPanel';
-import { EmptyState, Loading } from '../components/ui';
+import { LinesSkeleton, PanelsSkeleton } from '../components/skeletons';
+import {
+  ButtonLink,
+  Card,
+  EmptyState,
+  ErrorState,
+  Page,
+  PageHeader,
+  TextLink,
+} from '../components/ui';
 import { useAuth } from '../lib/auth';
 import { formatAge } from '../lib/listings';
-
-const backLink =
-  'inline-flex min-h-11 items-center rounded-xl bg-brand-600 px-4 text-sm font-semibold text-white';
 
 /** The inbox: every conversation the user is in, most recently active first. */
 export function MessagesPage() {
@@ -17,52 +23,50 @@ export function MessagesPage() {
   });
 
   return (
-    <div className="mx-auto max-w-2xl space-y-4">
-      <h1 className="text-2xl font-bold tracking-tight text-slate-900">Messages</h1>
+    <Page width="reading">
+      <PageHeader title="Messages" />
       {conversations.isPending ? (
-        <Loading label="Loading conversations…" />
+        <LinesSkeleton label="Loading conversations…" />
       ) : conversations.isError ? (
-        <EmptyState title="Could not load your messages" />
+        <ErrorState title="Could not load your messages" onRetry={conversations.refetch} />
       ) : conversations.data.items.length === 0 ? (
         <EmptyState
           title="No conversations yet"
-          action={
-            <Link to="/" className={backLink}>
-              Browse listings
-            </Link>
-          }
+          action={<ButtonLink to="/">Browse listings</ButtonLink>}
         >
           Ask a seller about a listing, or message the other side of an order.
         </EmptyState>
       ) : (
-        <ul className="divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-200 bg-white">
-          {conversations.data.items.map((c) => (
-            <li key={c.id}>
-              <Link
-                to={`/messages/${c.id}`}
-                className="block px-4 py-3 hover:bg-slate-50 focus-visible:bg-slate-50 focus-visible:outline-none"
-              >
-                <div className="flex items-baseline justify-between gap-3">
-                  <p className="truncate text-sm font-semibold text-slate-900">
-                    {c.otherParty.name}
-                    <span className="font-normal text-slate-500"> · {c.listing.title}</span>
+        <Card padding="none" className="overflow-hidden">
+          <ul className="divide-y divide-slate-100">
+            {conversations.data.items.map((c) => (
+              <li key={c.id}>
+                <Link
+                  to={`/messages/${c.id}`}
+                  className="block px-4 py-3 hover:bg-slate-50 focus-visible:bg-slate-50 focus-visible:outline-none"
+                >
+                  <div className="flex items-baseline justify-between gap-3">
+                    <p className="truncate text-sm font-semibold text-slate-900">
+                      {c.otherParty.name}
+                      <span className="font-normal text-slate-500"> · {c.listing.title}</span>
+                    </p>
+                    {c.lastMessage ? (
+                      <span className="shrink-0 text-xs text-slate-500">
+                        {formatAge(c.lastMessage.createdAt)}
+                      </span>
+                    ) : null}
+                  </div>
+                  <p className="mt-0.5 truncate text-sm text-slate-600">
+                    {c.kind === 'ORDER' ? 'Order chat' : 'About the listing'}
+                    {c.lastMessage ? ` — ${c.lastMessage.body}` : ''}
                   </p>
-                  {c.lastMessage ? (
-                    <span className="shrink-0 text-xs text-slate-500">
-                      {formatAge(c.lastMessage.createdAt)}
-                    </span>
-                  ) : null}
-                </div>
-                <p className="mt-0.5 truncate text-sm text-slate-600">
-                  {c.kind === 'ORDER' ? 'Order chat' : 'About the listing'}
-                  {c.lastMessage ? ` — ${c.lastMessage.body}` : ''}
-                </p>
-              </Link>
-            </li>
-          ))}
-        </ul>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </Card>
       )}
-    </div>
+    </Page>
   );
 }
 
@@ -76,40 +80,36 @@ export function ConversationPage() {
     enabled: id !== '',
   });
 
-  if (conversation.isPending) return <Loading label="Loading conversation…" />;
+  if (conversation.isPending) {
+    return (
+      <Page width="reading">
+        <PanelsSkeleton label="Loading conversation…" count={1} />
+      </Page>
+    );
+  }
   if (conversation.isError) {
     return (
       <EmptyState
         title="Conversation not found"
-        action={
-          <Link to="/messages" className={backLink}>
-            Back to messages
-          </Link>
-        }
+        action={<ButtonLink to="/messages">Back to messages</ButtonLink>}
       />
     );
   }
   const c = conversation.data.conversation;
   return (
-    <div className="mx-auto max-w-2xl space-y-3">
-      <Link to="/messages" className="text-sm font-medium text-brand-700 hover:underline">
-        ← Messages
-      </Link>
-      <div>
-        <h1 className="text-xl font-bold tracking-tight text-slate-900">{c.otherParty.name}</h1>
-        <p className="text-sm text-slate-600">
-          {c.orderId ? (
-            <Link to={`/orders/${c.orderId}`} className="text-brand-700 hover:underline">
-              Order: {c.listing.title}
-            </Link>
+    <Page width="reading">
+      <PageHeader
+        title={c.otherParty.name}
+        back={{ to: '/messages', label: 'Messages' }}
+        description={
+          c.orderId ? (
+            <TextLink to={`/orders/${c.orderId}`}>Order: {c.listing.title}</TextLink>
           ) : (
-            <Link to={`/listings/${c.listing.id}`} className="text-brand-700 hover:underline">
-              {c.listing.title}
-            </Link>
-          )}
-        </p>
-      </div>
+            <TextLink to={`/listings/${c.listing.id}`}>{c.listing.title}</TextLink>
+          )
+        }
+      />
       <ChatPanel conversation={c} />
-    </div>
+    </Page>
   );
 }

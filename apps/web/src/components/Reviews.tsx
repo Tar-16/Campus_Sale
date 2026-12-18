@@ -3,7 +3,7 @@ import { type FormEvent, useState } from 'react';
 import { useAuth } from '../lib/auth';
 import { formatAge } from '../lib/listings';
 import { type Rating, type Review, formatRating } from '../lib/trust';
-import { Button, Card, FormError, TextArea } from './ui';
+import { Button, Card, FormError, SectionTitle, TextArea } from './ui';
 
 /** "★ 4.5 (12)" with an accessible name that reads as words. */
 export function RatingBadge({ rating }: { rating: Rating }) {
@@ -33,15 +33,17 @@ export function ReviewList({ reviews }: { reviews: Review[] }) {
   return (
     <ul className="space-y-3">
       {reviews.map((r) => (
-        <li key={r.id} className="rounded-xl border border-slate-200 bg-white p-3">
-          <div className="flex items-center justify-between gap-2">
-            <Stars value={r.rating} />
-            <span className="text-xs text-slate-500">{formatAge(r.createdAt)}</span>
-          </div>
-          {r.text ? <p className="mt-1 text-sm text-slate-800">{r.text}</p> : null}
-          <p className="mt-1 text-xs text-slate-500">
-            {r.reviewer.name} · {r.listingTitle}
-          </p>
+        <li key={r.id}>
+          <Card padding="sm">
+            <div className="flex items-center justify-between gap-2">
+              <Stars value={r.rating} />
+              <span className="text-xs text-slate-500">{formatAge(r.createdAt)}</span>
+            </div>
+            {r.text ? <p className="mt-1 text-sm text-slate-800">{r.text}</p> : null}
+            <p className="mt-1 text-xs text-slate-500">
+              {r.reviewer.name} · {r.listingTitle}
+            </p>
+          </Card>
         </li>
       ))}
     </ul>
@@ -77,7 +79,7 @@ export function OrderReviews({ orderId, otherName }: { orderId: string; otherNam
 
   return (
     <Card className="space-y-4">
-      <h2 className="text-base font-semibold text-slate-900">Reviews</h2>
+      <SectionTitle>Reviews</SectionTitle>
       {canReview ? (
         <form onSubmit={onSubmit} className="space-y-3">
           <fieldset>

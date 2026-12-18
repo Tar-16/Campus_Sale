@@ -112,6 +112,16 @@ export function formatDay(day: string): string {
   });
 }
 
+/** "3 Jan, 2:05 pm": deadlines, where the hour matters. */
+export function formatDateTime(iso: string): string {
+  return new Date(iso).toLocaleString('en-IN', {
+    day: 'numeric',
+    month: 'short',
+    hour: 'numeric',
+    minute: '2-digit',
+  });
+}
+
 /** "2 days ago" and friends, for listing age. */
 export function formatAge(iso: string): string {
   const seconds = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);

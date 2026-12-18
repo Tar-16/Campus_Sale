@@ -24,6 +24,7 @@ export function NotificationBell() {
     queryFn: () => api.unreadNotificationCount(),
     // A safety net for a socket that is down: never more than a minute stale.
     refetchInterval: 60_000,
+    meta: { quiet: true },
   });
   const list = useQuery({
     queryKey: ['notifications', 'list'],
@@ -64,7 +65,7 @@ export function NotificationBell() {
   };
 
   return (
-    <div className="relative" ref={wrapper}>
+    <div className="sm:relative" ref={wrapper}>
       <button
         type="button"
         aria-label={count > 0 ? `Notifications, ${count} unread` : 'Notifications'}
@@ -103,7 +104,7 @@ export function NotificationBell() {
           id={panelId}
           role="region"
           aria-label="Notifications"
-          className="absolute right-0 z-20 mt-2 w-[min(22rem,calc(100vw-2rem))] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-lg"
+          className="absolute inset-x-4 top-14 z-20 overflow-hidden sm:inset-x-auto sm:top-full sm:right-0 sm:mt-2 sm:w-88 rounded-2xl border border-slate-200 bg-white shadow-lg"
         >
           <div className="flex items-center justify-between border-b border-slate-100 px-4 py-2.5">
             <h2 className="text-sm font-semibold text-slate-900">Notifications</h2>
@@ -111,7 +112,7 @@ export function NotificationBell() {
               type="button"
               disabled={count === 0 || readAll.isPending}
               onClick={() => readAll.mutate()}
-              className="text-xs font-semibold text-brand-700 hover:underline disabled:text-slate-400 disabled:no-underline"
+              className="text-sm font-semibold text-brand-700 hover:underline disabled:text-slate-400 disabled:no-underline"
             >
               Mark all read
             </button>
@@ -125,7 +126,9 @@ export function NotificationBell() {
               Could not load notifications.
             </p>
           ) : list.data.items.length === 0 ? (
-            <p className="px-4 py-6 text-center text-sm text-slate-500">Nothing yet.</p>
+            <p className="px-4 py-6 text-center text-sm text-slate-500">
+              Nothing yet. Order updates and messages appear here.
+            </p>
           ) : (
             <ul className="max-h-96 divide-y divide-slate-100 overflow-y-auto">
               {list.data.items.map((n) => (

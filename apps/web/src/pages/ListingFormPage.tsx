@@ -1,7 +1,19 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState, type FormEvent } from 'react';
-import { Link, useNavigate, useParams } from 'react-router';
-import { Button, Card, Field, FormError, Loading, Select, TextArea } from '../components/ui';
+import { useNavigate, useParams } from 'react-router';
+import { PanelsSkeleton } from '../components/skeletons';
+import {
+  Button,
+  ButtonLink,
+  Card,
+  EmptyState,
+  Field,
+  FormError,
+  Page,
+  PageHeader,
+  Select,
+  TextArea,
+} from '../components/ui';
 import { ApiError, type ListingInput } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import {
@@ -192,53 +204,51 @@ export function ListingFormPage({ mode }: { mode: 'create' | 'edit' }) {
     if (fileInput.current) fileInput.current.value = '';
   }
 
-  if (mode === 'edit' && existing.isPending) return <Loading label="Loading listing…" />;
+  if (mode === 'edit' && existing.isPending) {
+    return (
+      <Page width="reading">
+        <PanelsSkeleton label="Loading listing…" count={1} />
+      </Page>
+    );
+  }
   if (mode === 'edit' && existing.isError) {
     return (
-      <Card>
+      <Page width="reading">
+        <PageHeader title="Edit listing" back={{ to: '/my-listings', label: 'My listings' }} />
         <FormError>{message(existing.error)}</FormError>
-        <Link to="/my-listings" className="mt-4 inline-block text-sm font-semibold text-brand-700">
-          Back to my listings
-        </Link>
-      </Card>
+      </Page>
     );
   }
 
   const listing = existing.data?.listing;
   if (mode === 'edit' && listing && listing.seller.id !== user?.id) {
     return (
-      <Card>
+      <Page width="reading">
+        <PageHeader title="Edit listing" back={{ to: '/my-listings', label: 'My listings' }} />
         <FormError>This listing belongs to someone else.</FormError>
-      </Card>
+      </Page>
     );
   }
   if (mode === 'edit' && listing && listing.status !== 'ACTIVE') {
     return (
-      <Card>
-        <h1 className="text-lg font-semibold text-slate-900">This listing cannot be edited</h1>
-        <p className="mt-1.5 text-sm text-slate-600">
+      <Page width="reading">
+        <PageHeader title="Edit listing" back={{ to: '/my-listings', label: 'My listings' }} />
+        <EmptyState title="This listing cannot be edited">
           Only listings that are still on sale can be changed. This one is{' '}
           {listing.status.toLowerCase()}.
-        </p>
-        <Link to="/my-listings" className="mt-4 inline-block text-sm font-semibold text-brand-700">
-          Back to my listings
-        </Link>
-      </Card>
+        </EmptyState>
+      </Page>
     );
   }
 
   const priceHint = rupeesToPaise(form.rupees);
 
   return (
-    <div className="mx-auto max-w-2xl space-y-5">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-          {mode === 'create' ? 'List something for sale' : 'Edit listing'}
-        </h1>
-        <p className="mt-1 text-sm text-slate-600">
-          Be specific about condition and where you can meet. It sells faster.
-        </p>
-      </div>
+    <Page width="reading">
+      <PageHeader
+        title={mode === 'create' ? 'List something for sale' : 'Edit listing'}
+        description="Be specific about condition and where you can meet. It sells faster."
+      />
 
       <Card>
         <form onSubmit={submit} className="space-y-4" noValidate>
@@ -400,7 +410,7 @@ export function ListingFormPage({ mode }: { mode: 'create' | 'edit' }) {
                     <Button
                       type="button"
                       variant="ghost"
-                      className="min-h-0 px-2 py-1 text-xs"
+                      size="sm"
                       onClick={() =>
                         setPendingFiles((current) => current.filter((_, i) => i !== index))
                       }
@@ -438,15 +448,12 @@ export function ListingFormPage({ mode }: { mode: 'create' | 'edit' }) {
             >
               {save.isPending ? 'Saving…' : mode === 'create' ? 'Publish listing' : 'Save changes'}
             </Button>
-            <Link
-              to={mode === 'edit' ? `/listings/${id}` : '/'}
-              className="inline-flex min-h-11 items-center rounded-xl px-4 text-sm font-semibold text-slate-700 hover:bg-slate-100"
-            >
+            <ButtonLink to={mode === 'edit' ? `/listings/${id}` : '/'} variant="ghost">
               Cancel
-            </Link>
+            </ButtonLink>
           </div>
         </form>
       </Card>
-    </div>
+    </Page>
   );
 }

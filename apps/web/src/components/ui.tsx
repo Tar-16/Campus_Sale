@@ -1,4 +1,5 @@
 import {
+  useEffect,
   useId,
   type ButtonHTMLAttributes,
   type InputHTMLAttributes,
@@ -6,31 +7,120 @@ import {
   type SelectHTMLAttributes,
   type TextareaHTMLAttributes,
 } from 'react';
+import { Link, type LinkProps } from 'react-router';
 
 const focus =
   'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600';
 
+type ButtonVariant = 'primary' | 'secondary' | 'danger' | 'ghost';
+type ButtonSize = 'md' | 'sm';
+
+const BUTTON_VARIANTS: Record<ButtonVariant, string> = {
+  primary: 'bg-brand-600 text-white hover:bg-brand-700 disabled:bg-brand-600/50',
+  secondary:
+    'border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 disabled:text-slate-400',
+  danger: 'border border-rose-200 bg-white text-rose-700 hover:bg-rose-50 disabled:text-rose-300',
+  ghost: 'text-slate-700 hover:bg-slate-100 disabled:text-slate-400',
+};
+const BUTTON_SIZES: Record<ButtonSize, string> = {
+  // 44px tall: a comfortable thumb target.
+  md: 'min-h-11 px-4 text-sm',
+  sm: 'min-h-9 px-3 text-xs',
+};
+
+const buttonClass = (variant: ButtonVariant, size: ButtonSize, className: string) =>
+  `inline-flex items-center justify-center rounded-xl text-center font-semibold transition-colors disabled:cursor-not-allowed ${BUTTON_VARIANTS[variant]} ${BUTTON_SIZES[size]} ${focus} ${className}`;
+
 export function Button({
   className = '',
   variant = 'primary',
+  size = 'md',
   ...props
-}: ButtonHTMLAttributes<HTMLButtonElement> & {
-  variant?: 'primary' | 'secondary' | 'danger' | 'ghost';
-}) {
-  const styles =
-    variant === 'primary'
-      ? 'bg-brand-600 text-white hover:bg-brand-700 disabled:bg-brand-600/50'
-      : variant === 'secondary'
-        ? 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 disabled:text-slate-400'
-        : variant === 'danger'
-          ? 'border border-rose-200 bg-white text-rose-700 hover:bg-rose-50 disabled:text-rose-300'
-          : 'text-slate-700 hover:bg-slate-100 disabled:text-slate-400';
+}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: ButtonVariant; size?: ButtonSize }) {
+  return <button {...props} className={buttonClass(variant, size, className)} />;
+}
+
+/** A link that looks like a button: for going somewhere, not for doing something. */
+export function ButtonLink({
+  className = '',
+  variant = 'primary',
+  size = 'md',
+  ...props
+}: LinkProps & { className?: string; variant?: ButtonVariant; size?: ButtonSize }) {
+  return <Link {...props} className={buttonClass(variant, size, className)} />;
+}
+
+/** An inline link in running text or next to a label. */
+export function TextLink({ className = '', ...props }: LinkProps & { className?: string }) {
   return (
-    <button
+    <Link
       {...props}
-      className={`inline-flex min-h-11 items-center justify-center rounded-xl px-4 text-sm font-semibold transition-colors disabled:cursor-not-allowed ${styles} ${focus} ${className}`}
+      className={`rounded font-medium text-brand-700 hover:underline ${focus} ${className}`}
     />
   );
+}
+
+const PAGE_WIDTHS = { full: '', reading: 'mx-auto max-w-2xl', narrow: 'mx-auto max-w-md' };
+
+/** The vertical rhythm of every page, at one of three widths. */
+export function Page({
+  width = 'full',
+  children,
+}: {
+  width?: keyof typeof PAGE_WIDTHS;
+  children: ReactNode;
+}) {
+  return <div className={`space-y-6 ${PAGE_WIDTHS[width]}`}>{children}</div>;
+}
+
+/** The page's one h1, with an optional way back, summary line and main action. */
+export function PageHeader({
+  title,
+  titleSuffix,
+  description,
+  back,
+  action,
+}: {
+  title: string;
+  titleSuffix?: ReactNode;
+  description?: ReactNode;
+  back?: { to: string; label: string };
+  action?: ReactNode;
+}) {
+  useDocumentTitle(title);
+  return (
+    <div className="space-y-2">
+      {back ? (
+        <TextLink to={back.to} className="inline-block text-sm">
+          ← {back.label}
+        </TextLink>
+      ) : null}
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-2xl font-bold tracking-tight break-words text-slate-900">
+            {title}
+            {titleSuffix}
+          </h1>
+          {description ? <div className="mt-1 text-sm text-slate-600">{description}</div> : null}
+        </div>
+        {action}
+      </div>
+    </div>
+  );
+}
+
+/** Names the browser tab after the page. */
+export function useDocumentTitle(title: string) {
+  useEffect(() => {
+    document.title = `${title} · Campus Sale`;
+    return () => {
+      document.title = 'Campus Sale';
+    };
+  }, [title]);
+}
+
+export function SectionTitle({ children }: { children: ReactNode }) {
+  return <h2 className="text-base font-semibold text-slate-900">{children}</h2>;
 }
 
 const control =
@@ -158,15 +248,6 @@ export function Badge({
   );
 }
 
-/** Announced to screen readers, so a slow page is not silent. */
-export function Loading({ label = 'Loading…' }: { label?: string }) {
-  return (
-    <p role="status" className="py-10 text-center text-sm text-slate-500">
-      {label}
-    </p>
-  );
-}
-
 export function EmptyState({
   title,
   children,
@@ -187,6 +268,22 @@ export function EmptyState({
   );
 }
 
+/** A page or list that failed to load, with a way to try again. */
+export function ErrorState({ title, onRetry }: { title: string; onRetry: () => unknown }) {
+  return (
+    <EmptyState
+      title={title}
+      action={
+        <Button variant="secondary" onClick={() => void onRetry()}>
+          Try again
+        </Button>
+      }
+    >
+      The server did not answer as expected. Check your connection and try again.
+    </EmptyState>
+  );
+}
+
 /** Error text tied to the form, announced to screen readers when it appears. */
 export function FormError({ children }: { children: ReactNode }) {
   if (!children) return null;
@@ -197,10 +294,21 @@ export function FormError({ children }: { children: ReactNode }) {
   );
 }
 
-export function Card({ children, className = '' }: { children: ReactNode; className?: string }) {
+const CARD_PADDING = { none: '', sm: 'p-4', md: 'p-5 sm:p-6' };
+
+/** The one panel style. Lists that draw their own rows use padding="none". */
+export function Card({
+  children,
+  padding = 'md',
+  className = '',
+}: {
+  children: ReactNode;
+  padding?: keyof typeof CARD_PADDING;
+  className?: string;
+}) {
   return (
     <div
-      className={`rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8 ${className}`}
+      className={`rounded-2xl border border-slate-200 bg-white shadow-sm ${CARD_PADDING[padding]} ${className}`}
     >
       {children}
     </div>

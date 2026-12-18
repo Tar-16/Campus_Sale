@@ -1,21 +1,27 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router';
+import { useNavigate, useParams } from 'react-router';
+import { OrderActions } from '../components/OrderActions';
 import { OrderReviews } from '../components/Reviews';
+import { PanelsSkeleton } from '../components/skeletons';
 import {
   Badge,
   Button,
+  ButtonLink,
   Card,
   EmptyState,
+  ErrorState,
   Field,
   FormError,
-  Loading,
+  Page,
+  PageHeader,
+  SectionTitle,
   TextArea,
 } from '../components/ui';
 import { ApiError } from '../lib/api';
 import { useAuth } from '../lib/auth';
-import { formatPrice } from '../lib/listings';
-import { ORDER_STATUS, type Order, orderErrorMessage } from '../lib/orders';
+import { formatDateTime, formatPrice } from '../lib/listings';
+import { ORDER_STATUS, type Order, nextStep, orderErrorMessage } from '../lib/orders';
 import { paymentErrorMessage } from '../lib/payments';
 
 const errorText = (e: unknown) =>
@@ -25,15 +31,6 @@ const errorText = (e: unknown) =>
       : paymentErrorMessage(e.code, e.body)
     : paymentErrorMessage('');
 
-function formatTime(iso: string) {
-  return new Date(iso).toLocaleString('en-IN', {
-    day: 'numeric',
-    month: 'short',
-    hour: 'numeric',
-    minute: '2-digit',
-  });
-}
-
 /** Buyer: the code to give the seller once they have the item. */
 function HandoverCodePanel({ order }: { order: Order }) {
   const { api } = useAuth();
@@ -41,7 +38,7 @@ function HandoverCodePanel({ order }: { order: Order }) {
 
   return (
     <Card>
-      <h2 className="text-base font-semibold text-slate-900">Your handover code</h2>
+      <SectionTitle>Your handover code</SectionTitle>
       <p className="mt-1 text-sm text-slate-600">
         Meet {order.seller.name} at {order.listing.location}. Check the item first, then read this
         code out to them. Entering it releases your payment to the seller, so never share it before
@@ -92,7 +89,7 @@ function HandoverEntry({ order }: { order: Order }) {
 
   return (
     <Card>
-      <h2 className="text-base font-semibold text-slate-900">Enter the buyer&apos;s code</h2>
+      <SectionTitle>Enter the buyer&apos;s code</SectionTitle>
       <p className="mt-1 text-sm text-slate-600">
         Hand over the item, then ask {order.buyer.name} for their 6-digit code. The right code
         completes the order and releases {formatPrice(order.amountPaise)} to you.
@@ -139,10 +136,10 @@ function DisputeForm({ order }: { order: Order }) {
 
   return (
     <Card>
-      <h2 className="text-base font-semibold text-slate-900">Something wrong?</h2>
+      <SectionTitle>Something wrong?</SectionTitle>
       <p className="mt-1 text-sm text-slate-600">
         {order.disputeDeadlineAt
-          ? `You can raise a dispute until ${formatTime(order.disputeDeadlineAt)}. After that the payment is released to the seller automatically.`
+          ? `You can raise a dispute until ${formatDateTime(order.disputeDeadlineAt)}. After that the payment is released to the seller automatically.`
           : 'You can raise a dispute while the money is held.'}
       </p>
       {open ? (
@@ -195,81 +192,69 @@ export function OrderPage() {
     enabled: id !== '',
   });
 
-  if (order.isPending) return <Loading label="Loading order…" />;
+  if (order.isPending) {
+    return (
+      <Page width="reading">
+        <PanelsSkeleton label="Loading order…" />
+      </Page>
+    );
+  }
   if (order.isError) {
+    const missing = order.error instanceof ApiError && [400, 404].includes(order.error.status);
+    if (!missing) return <ErrorState title="Could not load this order" onRetry={order.refetch} />;
     return (
       <EmptyState
         title="Order not found"
-        action={
-          <Link
-            to="/orders"
-            className="inline-flex min-h-11 items-center rounded-xl bg-brand-600 px-4 text-sm font-semibold text-white"
-          >
-            Back to my orders
-          </Link>
-        }
-      />
+        action={<ButtonLink to="/orders">Back to my orders</ButtonLink>}
+      >
+        It does not exist, or it belongs to someone else.
+      </EmptyState>
     );
   }
 
   const o = order.data.order;
   const status = ORDER_STATUS[o.status];
-  const other = o.viewerRole === 'buyer' ? o.seller : o.buyer;
   const isBuyer = o.viewerRole === 'buyer';
+  const other = isBuyer ? o.seller : o.buyer;
 
   return (
-    <div className="mx-auto max-w-xl space-y-4">
-      <Link to="/orders" className="text-sm font-medium text-brand-700 hover:underline">
-        ← My orders
-      </Link>
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">{o.listing.title}</h1>
-          <p className="text-sm text-slate-600">
-            {formatPrice(o.amountPaise)} · {isBuyer ? 'Seller' : 'Buyer'}: {other.name}
-          </p>
-        </div>
-        <Badge tone={status.tone}>{status.label}</Badge>
-      </div>
+    <Page width="reading">
+      <PageHeader
+        title={o.listing.title}
+        back={{ to: '/orders', label: 'My orders' }}
+        description={`${formatPrice(o.amountPaise)} · ${o.paymentMode === 'CASH' ? 'Cash in person' : 'Escrow'} · ${isBuyer ? 'Seller' : 'Buyer'}: ${other.name}`}
+        action={<Badge tone={status.tone}>{status.label}</Badge>}
+      />
 
-      <MessageOtherSide orderId={o.id} name={other.name} />
+      <Card className="space-y-4">
+        <p className="text-sm text-slate-700" role="status">
+          {nextStep(o)}
+        </p>
+        {o.status === 'paid_held' && !isBuyer && o.disputeDeadlineAt ? (
+          <p className="text-sm text-slate-600">
+            If the buyer raises no dispute, the payment is released to you automatically on{' '}
+            {formatDateTime(o.disputeDeadlineAt)}.
+          </p>
+        ) : null}
+        {/* Admins decide disputes on their own page, where a note is required. */}
+        {o.viewerRole === 'admin' ? (
+          <div>
+            <ButtonLink to="/admin/disputes" variant="secondary">
+              Open disputes
+            </ButtonLink>
+          </div>
+        ) : (
+          <OrderActions order={o}>
+            <MessageOtherSide orderId={o.id} name={other.name} />
+          </OrderActions>
+        )}
+      </Card>
 
       {o.status === 'paid_held' && isBuyer ? <HandoverCodePanel order={o} /> : null}
       {o.allowedEvents.includes('confirm_handover') ? <HandoverEntry order={o} /> : null}
       {o.allowedEvents.includes('raise_dispute') ? <DisputeForm order={o} /> : null}
-
-      {o.status === 'paid_held' && !isBuyer && o.disputeDeadlineAt ? (
-        <p className="text-sm text-slate-600">
-          If the buyer raises no dispute, the payment is released to you automatically on{' '}
-          {formatTime(o.disputeDeadlineAt)}.
-        </p>
-      ) : null}
-      {o.status === 'disputed' ? (
-        <Card>
-          <p className="text-sm text-slate-700" role="status">
-            A dispute is open. The money stays held while an admin reviews it and decides whether to
-            refund the buyer or release it to the seller.
-          </p>
-        </Card>
-      ) : null}
-      {o.status === 'completed' ? (
-        <Card>
-          <p className="text-sm font-medium text-emerald-800" role="status">
-            {isBuyer
-              ? 'Handover complete. Enjoy your purchase.'
-              : `Handover complete. ${formatPrice(o.amountPaise)} has been released to you.`}
-          </p>
-        </Card>
-      ) : null}
-      {o.status === 'refunded' ? (
-        <Card>
-          <p className="text-sm text-slate-700" role="status">
-            This order was refunded to the buyer.
-          </p>
-        </Card>
-      ) : null}
       {o.status === 'completed' ? <OrderReviews orderId={o.id} otherName={other.name} /> : null}
-    </div>
+    </Page>
   );
 }
 
@@ -280,6 +265,7 @@ function MessageOtherSide({ orderId, name }: { orderId: string; name: string }) 
   const open = useMutation({
     mutationFn: () => api.openOrderConversation(orderId),
     onSuccess: ({ conversation }) => void navigate(`/messages/${conversation.id}`),
+    meta: { errorToast: 'Could not open the chat. Try again.' },
   });
   return (
     <Button variant="secondary" disabled={open.isPending} onClick={() => open.mutate()}>

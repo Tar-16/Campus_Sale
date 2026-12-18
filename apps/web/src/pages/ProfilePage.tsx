@@ -1,9 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
-import { Link, useParams } from 'react-router';
+import { useParams } from 'react-router';
 import { ListingCard } from '../components/ListingCard';
 import { ReportForm } from '../components/ReportForm';
 import { RatingBadge, ReviewList } from '../components/Reviews';
-import { Badge, EmptyState, Loading } from '../components/ui';
+import { PanelsSkeleton } from '../components/skeletons';
+import { Badge, ButtonLink, EmptyState, Page, PageHeader, SectionTitle } from '../components/ui';
 import { useAuth } from '../lib/auth';
 import type { Listing, ListingSummary } from '../lib/listings';
 
@@ -23,19 +24,12 @@ export function ProfilePage() {
     enabled: id !== '',
   });
 
-  if (profile.isPending) return <Loading label="Loading profile…" />;
+  if (profile.isPending) return <PanelsSkeleton label="Loading profile…" />;
   if (profile.isError) {
     return (
       <EmptyState
         title="Profile not found"
-        action={
-          <Link
-            to="/"
-            className="inline-flex min-h-11 items-center rounded-xl bg-brand-600 px-4 text-sm font-semibold text-white"
-          >
-            Back to browse
-          </Link>
-        }
+        action={<ButtonLink to="/">Back to browse</ButtonLink>}
       />
     );
   }
@@ -48,22 +42,20 @@ export function ProfilePage() {
   });
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-            {p.user.name}
-            {isMe ? <span className="font-normal text-slate-500"> (you)</span> : null}
-          </h1>
-          <p className="mt-1 text-sm text-slate-600">
+    <Page>
+      <PageHeader
+        title={p.user.name}
+        titleSuffix={isMe ? <span className="font-normal text-slate-500"> (you)</span> : null}
+        description={
+          <>
             Member since {since} · <RatingBadge rating={p.sellerRating} />
-          </p>
-        </div>
-        {p.user.banned ? <Badge tone="bad">Banned</Badge> : null}
-      </div>
+          </>
+        }
+        action={p.user.banned ? <Badge tone="bad">Banned</Badge> : null}
+      />
 
       <section className="space-y-3">
-        <h2 className="text-base font-semibold text-slate-900">Reviews as a seller</h2>
+        <SectionTitle>Reviews as a seller</SectionTitle>
         {p.reviews.length === 0 ? (
           <p className="text-sm text-slate-600">No reviews yet.</p>
         ) : (
@@ -72,7 +64,7 @@ export function ProfilePage() {
       </section>
 
       <section className="space-y-3">
-        <h2 className="text-base font-semibold text-slate-900">Listings</h2>
+        <SectionTitle>Listings</SectionTitle>
         {p.listings.length === 0 ? (
           <p className="text-sm text-slate-600">Nothing for sale right now.</p>
         ) : (
@@ -87,6 +79,6 @@ export function ProfilePage() {
       </section>
 
       {isMe ? null : <ReportForm targetType="USER" targetId={p.user.id} label="Report this user" />}
-    </div>
+    </Page>
   );
 }

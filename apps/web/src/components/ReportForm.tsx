@@ -60,7 +60,7 @@ export function ReportForm({
   return (
     <form
       onSubmit={onSubmit}
-      className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4"
+      className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"
     >
       <Select
         label="What is wrong?"

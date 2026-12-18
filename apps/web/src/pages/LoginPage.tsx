@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router';
-import { Button, Card, Field, FormError } from '../components/ui';
+import { Button, Card, Field, FormError, useDocumentTitle } from '../components/ui';
 import { ApiError } from '../lib/api';
 import { useAuth } from '../lib/auth';
 
@@ -41,6 +41,8 @@ export function LoginPage() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
+  useDocumentTitle('Sign in');
+
   async function sendCode(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
@@ -71,7 +73,7 @@ export function LoginPage() {
       // First login: the API has accepted the code but needs a display name.
       if (err instanceof ApiError && err.code === 'name_required') {
         setNeedsName(true);
-        setError('Almost there — what should we call you?');
+        setError('Almost there. What should we call you?');
       } else {
         setError(message(err));
       }
@@ -81,16 +83,11 @@ export function LoginPage() {
   }
 
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col justify-center px-4 py-10">
-      <div className="mb-6 text-center">
-        <h1 className="text-2xl font-bold tracking-tight text-slate-900">Campus Sale</h1>
-        <p className="mt-1.5 text-sm text-slate-600">Buy and sell within your campus.</p>
-      </div>
-
+    <div className="mx-auto w-full max-w-md py-6 sm:py-16">
       <Card>
         {step === 'email' ? (
           <form onSubmit={sendCode} className="space-y-4" noValidate>
-            <h2 className="text-lg font-semibold text-slate-900">Sign in</h2>
+            <h1 className="text-2xl font-bold tracking-tight text-slate-900">Sign in</h1>
             <Field
               label="College email"
               type="email"
@@ -111,7 +108,7 @@ export function LoginPage() {
         ) : (
           <form onSubmit={verify} className="space-y-4" noValidate>
             <div>
-              <h2 className="text-lg font-semibold text-slate-900">Enter your code</h2>
+              <h1 className="text-2xl font-bold tracking-tight text-slate-900">Enter your code</h1>
               <p className="mt-1 text-sm text-slate-600">
                 Sent to <span className="font-medium text-slate-900">{email}</span>
               </p>
@@ -177,6 +174,6 @@ export function LoginPage() {
           </form>
         )}
       </Card>
-    </main>
+    </div>
   );
 }

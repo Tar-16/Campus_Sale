@@ -65,7 +65,7 @@ export function BuyPanel({ listing }: { listing: Listing }) {
         : null;
 
   return (
-    <Card className="!p-4">
+    <Card padding="sm">
       <form
         className="space-y-4"
         onSubmit={(e) => {
