@@ -1,9 +1,13 @@
-import { useEffect, useRef } from 'react';
-import { Link, NavLink, Outlet, useLocation } from 'react-router';
+import { useQuery } from '@tanstack/react-query';
+import { useRef, useState } from 'react';
+import { Link, NavLink, Outlet } from 'react-router';
 import { useAuth } from '../lib/auth';
 import { showErrorToast } from '../lib/toast';
+import { useDismiss } from '../lib/useDismiss';
 import { NotificationBell } from './NotificationBell';
-import { Button } from './ui';
+import { headerControlClass } from './headerControl';
+import { MenuIcon } from './icons';
+import { Button, ButtonLink } from './ui';
 
 const NAV = [
   { to: '/', label: 'Browse', end: true },
@@ -18,98 +22,193 @@ const ADMIN_NAV = [
   { to: '/admin/moderation', label: 'Moderation', end: false },
 ];
 
-function NavLinks() {
-  const { user } = useAuth();
-  const items = user?.role === 'ADMIN' ? [...NAV, ...ADMIN_NAV] : NAV;
+/**
+ * Conversations with something unread. The API keeps at most one unread
+ * notification per conversation, so this counts them in the bell's list. That
+ * is the newest page only: one buried under twenty later ones is not counted.
+ */
+function useUnreadConversations(): number {
+  const { api } = useAuth();
+  const list = useQuery({
+    queryKey: ['notifications', 'list'],
+    queryFn: () => api.notifications(),
+    // Like the bell's count: a safety net for a socket that is down.
+    refetchInterval: 60_000,
+    meta: { quiet: true },
+  });
+  return list.data?.items.filter((n) => n.type === 'NEW_MESSAGE' && !n.read).length ?? 0;
+}
+
+function Tab({
+  to,
+  end,
+  label,
+  unread = 0,
+  onNavigate,
+}: (typeof NAV)[number] & { unread?: number; onNavigate: () => void }) {
   return (
-    <>
-      {items.map((item) => (
-        <NavLink
-          key={item.to}
-          to={item.to}
-          end={item.end}
-          className={({ isActive }) =>
-            `rounded-lg px-3 py-2 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 ${
-              isActive
-                ? 'bg-brand-50 text-brand-700'
-                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-            }`
-          }
-        >
-          {item.label}
-        </NavLink>
-      ))}
-    </>
+    <NavLink
+      to={to}
+      end={end}
+      onClick={onNavigate}
+      className={({ isActive }) =>
+        `border-b-3 px-3.5 py-3 text-[15px] whitespace-nowrap hover:text-white focus-visible:-outline-offset-3 ${
+          isActive ? 'border-red-on-ink font-semibold text-white' : 'border-transparent text-tab'
+        }`
+      }
+    >
+      {label}
+      {unread > 0 ? (
+        <>
+          {' '}
+          <span className="ml-1 bg-red px-1.5 py-px text-xs font-normal text-white">
+            {unread} <span className="sr-only">unread</span>
+          </span>
+        </>
+      ) : null}
+    </NavLink>
   );
 }
 
 export function Logo() {
   return (
-    <span className="text-base font-bold tracking-tight text-slate-900">
-      Campus<span className="text-brand-600">Sale</span>
+    <span className="condensed text-2xl leading-none font-extrabold tracking-[0.02em] text-paper sm:text-[32px]">
+      Campus<span className="text-red-on-ink">Sale</span>
     </span>
   );
 }
 
-/**
- * App chrome for signed-in pages.
- *
- * Below the lg breakpoint the navigation drops to its own scrolling row under
- * the logo: an admin's eight links do not fit beside it on a tablet, let alone
- * at 375px. The links are rendered twice rather than reflowed with order
- * utilities, because two plain rows are easier to read than one row pretending
- * to be two.
- */
-export function Layout() {
-  const { signOut } = useAuth();
-  const { pathname } = useLocation();
-  const scroller = useRef<HTMLElement>(null);
+const initials = (name: string) => {
+  const words = name.trim().split(/\s+/);
+  return [words[0], words.length > 1 ? words.at(-1) : '']
+    .map((w) => w?.charAt(0).toUpperCase() ?? '')
+    .join('');
+};
 
-  // Bring the current page's link into view when it sits past the edge.
-  useEffect(() => {
-    scroller.current
-      ?.querySelector('[aria-current="page"]')
-      ?.scrollIntoView?.({ inline: 'center', block: 'nearest' });
-  }, [pathname]);
+/** Who is signed in, and the way out. */
+function AccountMenu() {
+  const { user, signOut } = useAuth();
+  const [open, setOpen] = useState(false);
+  const wrapper = useRef<HTMLDivElement>(null);
+  useDismiss(wrapper, open, setOpen);
+  if (!user) return null;
 
   return (
-    <div className="min-h-dvh bg-slate-50">
-      <header className="sticky top-0 z-10 border-b border-slate-200 bg-white/90 backdrop-blur">
-        <div className="mx-auto flex h-14 max-w-5xl items-center justify-between gap-3 px-4">
-          <Link
-            to="/"
-            className="rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600"
+    <div className="relative" ref={wrapper}>
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls="account-menu"
+        onClick={() => setOpen((v) => !v)}
+        className={`${headerControlClass} gap-2 px-1 sm:pr-2.5`}
+      >
+        <span
+          aria-hidden="true"
+          className="grid size-8 place-items-center rounded-full bg-avatar text-[13px] font-semibold text-ink"
+        >
+          {initials(user.name)}
+        </span>
+        <span className="max-w-32 truncate text-sm max-sm:sr-only">
+          {user.name.split(' ')[0]} <span className="sr-only">account menu</span>
+        </span>
+        <span aria-hidden="true" className="text-sm max-sm:hidden">
+          ▾
+        </span>
+      </button>
+      <div
+        id="account-menu"
+        hidden={!open}
+        className="absolute top-full right-0 z-20 mt-2 w-60 border-2 border-ink bg-card p-4 text-ink shadow-card"
+      >
+        <p className="truncate font-semibold">{user.name}</p>
+        <p className="truncate text-sm text-muted">{user.email}</p>
+        <Button
+          variant="secondary"
+          className="mt-3 w-full"
+          onClick={() =>
+            void signOut().catch(() => showErrorToast('Could not sign out. Try again.'))
+          }
+        >
+          Sign out
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * App chrome for signed-in pages: an ink header over a row of tabs. On a phone
+ * the tabs fold into the menu button.
+ */
+export function Layout() {
+  const { user } = useAuth();
+  const unread = useUnreadConversations();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const header = useRef<HTMLElement>(null);
+  const closeMenu = () => setMenuOpen(false);
+  useDismiss(header, menuOpen, setMenuOpen);
+
+  return (
+    <div className="min-h-dvh">
+      <header ref={header} className="on-ink sticky top-0 z-30 bg-ink text-paper">
+        <div className="mx-auto flex max-w-[1180px] flex-wrap items-center gap-1.5 px-4 py-3.5 sm:gap-4 sm:px-6">
+          <button
+            type="button"
+            aria-label="Menu"
+            aria-expanded={menuOpen}
+            aria-controls="main-nav"
+            onClick={() => setMenuOpen((v) => !v)}
+            className={`${headerControlClass} w-11 md:hidden`}
           >
-            <Logo />
-          </Link>
-
-          <nav aria-label="Main" className="hidden items-center gap-0.5 lg:flex">
-            <NavLinks />
-          </nav>
-
-          <div className="flex items-center gap-1">
-            <NotificationBell />
-            <Button
-              variant="ghost"
-              className="px-3"
-              onClick={() =>
-                void signOut().catch(() => showErrorToast('Could not sign out. Try again.'))
-              }
-            >
-              Sign out
-            </Button>
+            <MenuIcon />
+          </button>
+          <div className="flex grow">
+            <Link to="/">
+              <Logo />
+            </Link>
           </div>
+          <NotificationBell />
+          <ButtonLink to="/listings/new" variant="accent" className="max-sm:px-2.5">
+            <span>
+              <span aria-hidden="true">+ </span>Pin
+              <span className="max-sm:sr-only"> a listing</span>
+            </span>
+          </ButtonLink>
+          <AccountMenu />
         </div>
 
         <nav
-          ref={scroller}
+          id="main-nav"
           aria-label="Main"
-          className="flex items-center gap-0.5 overflow-x-auto border-t border-slate-100 px-2 py-1 [scrollbar-width:none] sm:justify-center lg:hidden"
+          className={`border-t border-ink-line bg-tabbar ${menuOpen ? '' : 'max-md:hidden'}`}
         >
-          <NavLinks />
+          <div className="mx-auto flex max-w-[1180px] flex-col gap-x-1 px-4 max-md:py-2 sm:px-6 md:flex-row md:flex-wrap md:items-center">
+            {NAV.map((item) => (
+              <Tab
+                key={item.to}
+                {...item}
+                unread={item.to === '/messages' ? unread : 0}
+                onNavigate={closeMenu}
+              />
+            ))}
+            {user?.role === 'ADMIN' ? (
+              <>
+                <span
+                  aria-hidden="true"
+                  className="bg-ink-line max-md:my-2 max-md:h-0.5 md:mx-2.5 md:h-5.5 md:w-0.5"
+                />
+                <span className="condensed text-[13px] tracking-[0.14em] text-avatar max-md:px-3.5 max-md:pt-1">
+                  Admin
+                </span>
+                {ADMIN_NAV.map((item) => (
+                  <Tab key={item.to} {...item} onNavigate={closeMenu} />
+                ))}
+              </>
+            ) : null}
+          </div>
         </nav>
       </header>
-      <main className="mx-auto max-w-5xl px-4 py-6">
+      <main className="mx-auto max-w-[1180px] px-4 pt-8 pb-18 sm:px-6">
         <Outlet />
       </main>
     </div>

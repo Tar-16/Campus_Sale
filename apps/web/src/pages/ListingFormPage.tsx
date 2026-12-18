@@ -251,7 +251,7 @@ export function ListingFormPage({ mode }: { mode: 'create' | 'edit' }) {
       />
 
       <Card>
-        <form onSubmit={submit} className="space-y-4" noValidate>
+        <form onSubmit={submit} className="space-y-5" noValidate>
           <Field
             label="Title"
             required
@@ -272,7 +272,7 @@ export function ListingFormPage({ mode }: { mode: 'create' | 'edit' }) {
             onChange={(e) => setForm({ ...form, description: e.target.value })}
           />
 
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid gap-5 sm:grid-cols-2">
             <Field
               label="Price (₹)"
               type="number"
@@ -299,7 +299,7 @@ export function ListingFormPage({ mode }: { mode: 'create' | 'edit' }) {
             </Select>
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid gap-5 sm:grid-cols-2">
             <Select
               label="Condition"
               value={form.condition}
@@ -333,9 +333,9 @@ export function ListingFormPage({ mode }: { mode: 'create' | 'edit' }) {
             onChange={(e) => setForm({ ...form, location: e.target.value })}
           />
 
-          <fieldset className="rounded-xl border border-slate-200 p-4">
-            <legend className="px-1 text-sm font-medium text-slate-700">Cash in person</legend>
-            <label className="flex items-start gap-2.5 text-sm text-slate-700">
+          <fieldset className="border-2 border-rule p-4">
+            <legend className="field-label px-1.5">Cash in person</legend>
+            <label className="flex items-start gap-2.5 text-[15px]">
               <input
                 type="checkbox"
                 checked={form.cashEnabled}
@@ -348,17 +348,17 @@ export function ListingFormPage({ mode }: { mode: 'create' | 'edit' }) {
                     acceptCashDisclaimer: e.target.checked ? form.acceptCashDisclaimer : false,
                   })
                 }
-                className="mt-0.5 size-4 rounded border-slate-300 text-brand-600"
+                className="tick-box mt-0.5"
               />
               <span>Allow buyers to pay cash when we meet</span>
             </label>
             {form.cashEnabled ? (
-              <label className="mt-3 flex items-start gap-2.5 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
+              <label className="mt-3 flex items-start gap-2.5 bg-note p-3 text-sm">
                 <input
                   type="checkbox"
                   checked={form.acceptCashDisclaimer}
                   onChange={(e) => setForm({ ...form, acceptCashDisclaimer: e.target.checked })}
-                  className="mt-0.5 size-4 rounded border-amber-300 text-brand-600"
+                  className="tick-box mt-0.5"
                 />
                 <span>
                   I understand that Campus Sale does not hold or mediate cash payments. If a cash
@@ -369,28 +369,28 @@ export function ListingFormPage({ mode }: { mode: 'create' | 'edit' }) {
           </fieldset>
 
           <div>
-            <p className="mb-1.5 text-sm font-medium text-slate-700">
-              Photos{' '}
-              <span className="font-normal text-slate-500">
+            <p className="mb-1.5">
+              <span className="field-label">Photos</span>{' '}
+              <span className="text-[13px] text-muted">
                 (up to {MAX_IMAGES}, JPEG, PNG or WebP)
               </span>
             </p>
 
             {images.length > 0 ? (
-              <ul className="mb-3 grid grid-cols-5 gap-2">
+              <ul className="mb-3 grid grid-cols-3 gap-3 sm:grid-cols-5">
                 {images.map((image) => (
                   <li key={image.id} className="relative">
                     <img
                       src={image.url}
                       alt=""
-                      className="aspect-square w-full rounded-xl object-cover"
+                      className="aspect-square w-full bg-photo object-cover"
                     />
                     <button
                       type="button"
                       aria-label="Remove this photo"
                       disabled={removeImage.isPending}
                       onClick={() => removeImage.mutate(image.id)}
-                      className="absolute -top-1.5 -right-1.5 grid size-6 place-items-center rounded-full bg-white text-sm font-bold text-rose-700 shadow ring-1 ring-slate-200 hover:bg-rose-50"
+                      className="absolute -top-2 -right-2 grid size-8 cursor-pointer place-items-center border-2 border-ink bg-card text-lg leading-none text-ink hover:border-red hover:bg-red hover:text-white"
                     >
                       ×
                     </button>
@@ -404,9 +404,9 @@ export function ListingFormPage({ mode }: { mode: 'create' | 'edit' }) {
                 {pendingFiles.map((file, index) => (
                   <li
                     key={`${file.name}-${index}`}
-                    className="flex items-center justify-between gap-3 rounded-xl bg-slate-50 px-3 py-2 text-sm"
+                    className="flex items-center justify-between gap-3 bg-paper px-3 py-1.5 text-sm"
                   >
-                    <span className="truncate text-slate-700">{file.name}</span>
+                    <span className="truncate">{file.name}</span>
                     <Button
                       type="button"
                       variant="ghost"
@@ -430,10 +430,10 @@ export function ListingFormPage({ mode }: { mode: 'create' | 'edit' }) {
               aria-label="Add photos"
               disabled={mode === 'edit' && slotsLeft <= 0}
               onChange={(e) => chooseFiles(e.target.files)}
-              className="block w-full text-sm text-slate-600 file:mr-3 file:min-h-11 file:rounded-xl file:border-0 file:bg-slate-100 file:px-4 file:text-sm file:font-semibold file:text-slate-700 hover:file:bg-slate-200"
+              className="block w-full text-sm text-muted file:mr-3 file:min-h-11.5 file:cursor-pointer file:border-2 file:border-solid file:border-ink file:bg-transparent file:px-4 file:font-display file:text-lg file:font-bold file:tracking-[0.06em] file:text-ink file:uppercase hover:file:bg-ink hover:file:text-paper disabled:file:cursor-not-allowed disabled:file:border-off-line disabled:file:bg-photo disabled:file:text-off"
             />
             {mode === 'edit' && slotsLeft <= 0 ? (
-              <p className="mt-1.5 text-xs text-slate-500">
+              <p className="mt-1.5 text-[13px] text-muted">
                 This listing already has {MAX_IMAGES} photos. Remove one to add another.
               </p>
             ) : null}
@@ -441,7 +441,7 @@ export function ListingFormPage({ mode }: { mode: 'create' | 'edit' }) {
 
           <FormError>{error}</FormError>
 
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-2.5">
             <Button
               type="submit"
               disabled={save.isPending || (form.cashEnabled && !form.acceptCashDisclaimer)}

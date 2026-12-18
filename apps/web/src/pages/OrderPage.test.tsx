@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError, type ApiClient } from '../lib/api';
 import type { Order } from '../lib/orders';
+import type { Conversation } from '../lib/trust';
 import { order } from '../test/orders';
 import { renderPage, stubApi } from '../test/render';
 import { OrderPage } from './OrderPage';
@@ -36,10 +37,10 @@ describe('OrderPage, buyer', () => {
     const u = userEvent.setup();
     render(paid());
     await u.click(await screen.findByRole('button', { name: 'Show handover code' }));
-    expect(await screen.findByText('042917')).toBeTruthy();
+    expect((await screen.findByLabelText('Handover code 0 4 2 9 1 7')).textContent).toBe('042917');
     expect(screen.getByText(/never share it before you have the item/i)).toBeTruthy();
-    await u.click(screen.getByRole('button', { name: 'Show a new code' }));
-    expect(await screen.findByText('881234')).toBeTruthy();
+    await u.click(screen.getByRole('button', { name: 'New code' }));
+    expect((await screen.findByLabelText('Handover code 8 8 1 2 3 4')).textContent).toBe('881234');
     expect(issue).toHaveBeenCalledTimes(2);
   });
 
@@ -49,7 +50,7 @@ describe('OrderPage, buyer', () => {
       .mockResolvedValue({ order: paid({ status: 'disputed', allowedEvents: [] }) });
     const u = userEvent.setup();
     render(paid());
-    await u.click(await screen.findByRole('button', { name: 'Raise a dispute' }));
+    await u.click(await screen.findByRole('button', { name: 'Raise dispute' }));
     const submit = screen.getByRole('button', { name: 'Raise dispute' });
     expect(submit).toHaveProperty('disabled', true);
     await u.type(screen.getByLabelText('What went wrong?'), 'The gears slip on every hill.');
@@ -61,7 +62,46 @@ describe('OrderPage, buyer', () => {
   it('offers no dispute once the window is closed', async () => {
     render(paid({ allowedEvents: ['cancel'] }));
     expect(await screen.findByRole('button', { name: 'Show handover code' })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Raise a dispute' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Raise dispute' })).toBeNull();
+  });
+});
+
+describe('OrderPage, chat', () => {
+  const conversation = (orderId: string): Conversation => ({
+    id: 'c1',
+    kind: 'ORDER',
+    orderId,
+    listing: { id: 'l1', title: 'Hero Sprint Pro cycle', coverImageUrl: null },
+    buyer: { id: 'u1', name: 'Asha Rao' },
+    seller: { id: 'u2', name: 'Rohan Mehta' },
+    otherParty: { id: 'u2', name: 'Rohan Mehta' },
+    viewerRole: 'buyer',
+    lastMessage: null,
+    createdAt: new Date().toISOString(),
+  });
+
+  it("shows the order's conversation on the page", async () => {
+    vi.spyOn(api, 'conversations').mockResolvedValue({ items: [conversation('o1')] });
+    vi.spyOn(api, 'messages').mockResolvedValue({ items: [], nextCursor: null });
+    vi.spyOn(api, 'markConversationRead').mockResolvedValue(undefined);
+    render(paid());
+    expect(await screen.findByRole('region', { name: 'Chat with Rohan Mehta' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Open messages' }).getAttribute('href')).toBe(
+      '/messages/c1',
+    );
+  });
+
+  it('does not start a conversation until asked to', async () => {
+    vi.spyOn(api, 'conversations').mockResolvedValue({ items: [conversation('another')] });
+    const open = vi
+      .spyOn(api, 'openOrderConversation')
+      .mockResolvedValue({ conversation: conversation('o1') });
+    const u = userEvent.setup();
+    render(paid());
+    const button = await screen.findByRole('button', { name: 'Message Rohan Mehta' });
+    expect(open).not.toHaveBeenCalled();
+    await u.click(button);
+    await waitFor(() => expect(open).toHaveBeenCalledWith('o1'));
   });
 });
 

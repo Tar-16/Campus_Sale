@@ -1,16 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router';
 import { ChatPanel } from '../components/ChatPanel';
+import { Pinned } from '../components/Pinned';
 import { LinesSkeleton, PanelsSkeleton } from '../components/skeletons';
-import {
-  ButtonLink,
-  Card,
-  EmptyState,
-  ErrorState,
-  Page,
-  PageHeader,
-  TextLink,
-} from '../components/ui';
+import { ButtonLink, EmptyState, ErrorState, Page, PageHeader, TextLink } from '../components/ui';
 import { useAuth } from '../lib/auth';
 import { formatAge } from '../lib/listings';
 
@@ -37,26 +30,26 @@ export function MessagesPage() {
           Ask a seller about a listing, or message the other side of an order.
         </EmptyState>
       ) : (
-        <Card padding="none" className="overflow-hidden">
-          <ul className="divide-y divide-slate-100">
+        <Pinned index={1} shape="row">
+          <ul className="divide-y-2 divide-dashed divide-rule">
             {conversations.data.items.map((c) => (
               <li key={c.id}>
                 <Link
                   to={`/messages/${c.id}`}
-                  className="block px-4 py-3 hover:bg-slate-50 focus-visible:bg-slate-50 focus-visible:outline-none"
+                  className="block px-4 py-3.5 hover:bg-white focus-visible:-outline-offset-3 sm:px-5"
                 >
                   <div className="flex items-baseline justify-between gap-3">
-                    <p className="truncate text-sm font-semibold text-slate-900">
+                    <p className="truncate font-semibold">
                       {c.otherParty.name}
-                      <span className="font-normal text-slate-500"> · {c.listing.title}</span>
+                      <span className="font-normal text-muted"> · {c.listing.title}</span>
                     </p>
                     {c.lastMessage ? (
-                      <span className="shrink-0 text-xs text-slate-500">
+                      <span className="shrink-0 text-[13px] text-muted">
                         {formatAge(c.lastMessage.createdAt)}
                       </span>
                     ) : null}
                   </div>
-                  <p className="mt-0.5 truncate text-sm text-slate-600">
+                  <p className="mt-0.5 truncate text-sm text-muted">
                     {c.kind === 'ORDER' ? 'Order chat' : 'About the listing'}
                     {c.lastMessage ? ` — ${c.lastMessage.body}` : ''}
                   </p>
@@ -64,7 +57,7 @@ export function MessagesPage() {
               </li>
             ))}
           </ul>
-        </Card>
+        </Pinned>
       )}
     </Page>
   );

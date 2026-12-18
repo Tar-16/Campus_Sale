@@ -1,12 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router';
-import { CoverImage } from '../components/ListingCard';
+import { RowThumbnail } from '../components/ListingCard';
+import { Pinned } from '../components/Pinned';
 import { RowsSkeleton } from '../components/skeletons';
 import {
   Badge,
   Button,
   ButtonLink,
-  Card,
   EmptyState,
   ErrorState,
   Page,
@@ -59,14 +59,15 @@ export function WishlistPage() {
           title="Nothing saved yet"
           action={<ButtonLink to="/">Browse listings</ButtonLink>}
         >
-          Tap “Save for later” on anything you might come back to.
+          Tap the bookmark on any listing to keep it here.
         </EmptyState>
       ) : (
-        <ul className="space-y-3">
-          {items.map(({ listing }) => (
+        <ul className="space-y-7">
+          {items.map(({ listing }, index) => (
             <li key={listing.id}>
               <SavedRow
                 listing={listing}
+                index={index}
                 busy={remove.isPending}
                 onRemove={() => remove.mutate(listing.id)}
               />
@@ -80,58 +81,49 @@ export function WishlistPage() {
 
 function SavedRow({
   listing,
+  index,
   busy,
   onRemove,
 }: {
   listing: Listing;
+  index: number;
   busy: boolean;
   onRemove: () => void;
 }) {
   return (
-    <Card padding="sm" className="flex gap-4">
-      <Link
-        to={`/listings/${listing.id}`}
-        className="size-20 shrink-0 overflow-hidden rounded-xl bg-slate-100"
-        aria-hidden="true"
-        tabIndex={-1}
-      >
-        <CoverImage
-          url={listing.images[0]?.url ?? null}
-          title={listing.title}
-          categorySlug={listing.category.slug}
-        />
-      </Link>
+    <Pinned index={index} shape="row" className="flex gap-4 p-4">
+      <RowThumbnail to={`/listings/${listing.id}`} url={listing.images[0]?.url ?? null} />
 
-      <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-        <div className="flex items-start justify-between gap-3">
+      <div className="flex min-w-0 flex-1 flex-col gap-2">
+        <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
           <Link
             to={`/listings/${listing.id}`}
-            className="truncate text-sm font-semibold text-slate-900 hover:underline"
+            className="condensed line-clamp-2 text-2xl leading-[1.05] wrap-anywhere underline-offset-4 hover:underline"
           >
             {listing.title}
           </Link>
-          <p className="shrink-0 text-sm font-bold text-slate-900">
+          <p className="condensed shrink-0 text-2xl leading-[1.05] font-extrabold text-red">
             {formatPrice(listing.pricePaise)}
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-2">
           <Badge>{CONDITION_LABELS[listing.condition]}</Badge>
           {/* A saved listing can be sold or withdrawn out from under you, so say so. */}
           {listing.status !== 'ACTIVE' ? (
             <Badge tone="warn">{STATUS_LABELS[listing.status]}</Badge>
           ) : null}
-          <span className="truncate text-xs text-slate-500">
+          <span className="text-sm text-muted">
             {listing.seller.name} · {listing.location}
           </span>
         </div>
 
-        <div className="mt-auto">
+        <div className="mt-auto pt-1">
           <Button variant="secondary" size="sm" disabled={busy} onClick={onRemove}>
             Remove
           </Button>
         </div>
       </div>
-    </Card>
+    </Pinned>
   );
 }

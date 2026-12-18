@@ -3,7 +3,7 @@ import { type FormEvent, useState } from 'react';
 import { ApiError } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { REPORT_REASONS, type ReportReason } from '../lib/trust';
-import { Button, FormError, Select, TextArea } from './ui';
+import { Button, FormError, LinkButton, Select, TextArea } from './ui';
 
 /**
  * "Report": a disclosure that opens a small form. Reports go to the admin
@@ -37,7 +37,7 @@ export function ReportForm({
 
   if (submit.isSuccess || alreadyReported) {
     return (
-      <p role="status" className="text-sm text-slate-600">
+      <p role="status" className="text-sm text-muted">
         {alreadyReported
           ? 'You have already reported this. An admin will look at it.'
           : 'Thanks. An admin will review your report.'}
@@ -46,22 +46,11 @@ export function ReportForm({
   }
 
   if (!open) {
-    return (
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className="text-sm font-medium text-slate-500 underline-offset-2 hover:text-rose-700 hover:underline"
-      >
-        {label}
-      </button>
-    );
+    return <LinkButton onClick={() => setOpen(true)}>{label}</LinkButton>;
   }
 
   return (
-    <form
-      onSubmit={onSubmit}
-      className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"
-    >
+    <form onSubmit={onSubmit} className="space-y-4 border-2 border-ink bg-card p-4">
       <Select
         label="What is wrong?"
         value={reason}

@@ -22,7 +22,7 @@ import { WishlistPage } from './pages/WishlistPage';
 /** Shown for the moment it takes to find out whether there is a session. */
 function Splash() {
   return (
-    <div className="grid min-h-dvh place-items-center bg-slate-50" role="status">
+    <div className="grid min-h-dvh place-items-center bg-ink" role="status">
       <span className="sr-only">Loading…</span>
       <div aria-hidden="true" className="animate-pulse">
         <Logo />

@@ -24,8 +24,8 @@ function Outcome({ applied, expiresAt }: { applied: AppliedPayment; expiresAt: s
     case 'already_captured':
       return (
         <div className="space-y-3" role="status">
-          <h2 className="text-lg font-semibold text-emerald-800">Payment received</h2>
-          <p className="text-sm text-slate-700">
+          <h2 className="condensed text-2xl text-done">Payment received</h2>
+          <p className="text-[15px]">
             The money is held in escrow. The seller is paid only after you meet and give them your
             handover code.
           </p>
@@ -36,8 +36,8 @@ function Outcome({ applied, expiresAt }: { applied: AppliedPayment; expiresAt: s
     case 'already_refunded':
       return (
         <div className="space-y-3" role="status">
-          <h2 className="text-lg font-semibold text-slate-900">Payment refunded</h2>
-          <p className="text-sm text-slate-700">
+          <h2 className="condensed text-2xl">Payment refunded</h2>
+          <p className="text-[15px]">
             This order could no longer take a payment (it expired, was cancelled or was already
             paid), so the money was sent straight back.
           </p>
@@ -47,8 +47,8 @@ function Outcome({ applied, expiresAt }: { applied: AppliedPayment; expiresAt: s
     default:
       return (
         <div className="space-y-3" role="status">
-          <h2 className="text-lg font-semibold text-rose-800">Payment failed</h2>
-          <p className="text-sm text-slate-700">
+          <h2 className="condensed text-2xl text-red">Payment failed</h2>
+          <p className="text-[15px]">
             Nothing was charged. The item stays reserved for you
             {expiresAt ? ` until ${formatDateTime(expiresAt)}` : ''}, so you can try again.
           </p>
@@ -110,30 +110,28 @@ export function MockCheckoutPage() {
     <Page width="narrow">
       <p
         role="note"
-        className="rounded-xl border-2 border-dashed border-amber-400 bg-amber-50 px-4 py-3 text-center text-sm font-bold tracking-wide text-amber-900"
+        className="condensed border-2 border-dashed border-ink bg-note px-4 py-3 text-center text-lg tracking-[0.06em]"
       >
         TEST PAYMENT - no real money
       </p>
       <Card>
-        <p className="text-xs font-semibold tracking-wide text-slate-500 uppercase">
-          Mock checkout
+        <p className="field-label">Mock checkout</p>
+        <h1 className="condensed mt-1 text-[26px] leading-[1.05]">{p.listingTitle}</h1>
+        <p className="condensed mt-4 text-5xl leading-none font-extrabold">
+          {formatPrice(p.amountPaise)}
         </p>
-        <h1 className="mt-1 text-lg font-semibold text-slate-900">{p.listingTitle}</h1>
-        <p className="mt-4 text-3xl font-bold text-slate-900">{formatPrice(p.amountPaise)}</p>
-        <p className="mt-1 text-sm text-slate-600">
-          Held in escrow until you confirm the handover.
-        </p>
+        <p className="mt-2 text-sm text-muted">Held in escrow until you confirm the handover.</p>
 
         <div className="mt-6">
           {complete.data ? (
             <Outcome applied={complete.data} expiresAt={p.orderExpiresAt} />
           ) : finished ? (
-            <p className="text-sm text-slate-700" role="status">
+            <p className="text-[15px]" role="status">
               This payment has already been completed.{' '}
               <TextLink to="/orders">Back to my orders</TextLink>
             </p>
           ) : (
-            <div className="flex flex-col gap-2 sm:flex-row">
+            <div className="flex flex-col gap-2.5 sm:flex-row">
               <Button
                 className="flex-1"
                 disabled={complete.isPending}

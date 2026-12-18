@@ -1,4 +1,5 @@
-import { Badge, ButtonLink, Card } from '../components/ui';
+import { Pinned, StickyNote } from '../components/Pinned';
+import { Badge, ButtonLink } from '../components/ui';
 
 const STEPS = [
   {
@@ -25,18 +26,21 @@ export function LandingPage() {
     <div className="space-y-12 py-4 sm:space-y-16 sm:py-10">
       <section className="grid items-center gap-8 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] lg:gap-12">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight text-balance text-slate-900 sm:text-5xl">
+          <p className="eyebrow mb-1.5">Campus noticeboard</p>
+          <h1 className="condensed text-5xl leading-[0.95] font-extrabold text-balance sm:text-[68px]">
             The seller gets paid when the item is in your hands.
           </h1>
-          <p className="mt-4 max-w-xl text-base text-slate-600 sm:text-lg">
+          <p className="mt-5 max-w-xl text-base leading-normal sm:text-lg">
             Campus Sale is a marketplace for one college. Pay online, meet on campus, and release
             the money only once you have checked what you are buying.
           </p>
-          <div className="mt-6 flex flex-wrap gap-2">
-            <ButtonLink to="/login">Sign in with your college email</ButtonLink>
+          <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-3">
+            <ButtonLink to="/login" variant="accent">
+              Sign in with your college email
+            </ButtonLink>
             <a
               href="#how-it-works"
-              className="inline-flex min-h-11 items-center rounded-xl px-4 text-sm font-semibold text-slate-700 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600"
+              className="inline-flex min-h-11 items-center font-semibold underline decoration-1 underline-offset-4 hover:text-red"
             >
               How it works
             </a>
@@ -46,28 +50,28 @@ export function LandingPage() {
       </section>
 
       <section id="how-it-works" className="scroll-mt-6">
-        <h2 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
+        <h2 className="condensed border-b-2 border-ink pb-2 text-3xl leading-none font-extrabold tracking-[0.04em]">
           How a purchase works
         </h2>
-        <ol className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <ol className="mt-9 grid gap-x-7 gap-y-9 sm:grid-cols-2 lg:grid-cols-4">
           {STEPS.map((step, i) => (
             <li key={step.title}>
-              <Card className="h-full">
+              <Pinned index={i} className="h-full px-5 pt-7 pb-6">
                 <span
                   aria-hidden="true"
-                  className="grid size-8 place-items-center rounded-full bg-brand-50 text-sm font-bold text-brand-700"
+                  className="grid size-10 place-items-center bg-ink font-semibold text-paper"
                 >
                   {i + 1}
                 </span>
-                <h3 className="mt-3 text-base font-semibold text-slate-900">{step.title}</h3>
-                <p className="mt-1.5 text-sm text-slate-600">{step.body}</p>
-              </Card>
+                <h3 className="condensed mt-3.5 text-2xl leading-[1.05]">{step.title}</h3>
+                <p className="mt-2 text-[15px] leading-normal text-muted">{step.body}</p>
+              </Pinned>
             </li>
           ))}
         </ol>
       </section>
 
-      <section className="grid gap-6 border-t border-slate-200 pt-8 sm:grid-cols-3">
+      <section className="grid gap-7 border-t-2 border-dashed border-edge pt-8 sm:grid-cols-3">
         <Fact title="Not what was described?">
           Raise a dispute while the money is held. It stays held until an admin looks into it and
           either refunds you or pays the seller.
@@ -81,7 +85,7 @@ export function LandingPage() {
         </Fact>
       </section>
 
-      <p className="text-sm text-slate-500">
+      <p className="text-sm text-muted">
         This is a demo build: payments are simulated and no real money moves.
       </p>
     </div>
@@ -91,8 +95,8 @@ export function LandingPage() {
 function Fact({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div>
-      <h3 className="text-base font-semibold text-slate-900">{title}</h3>
-      <p className="mt-1.5 text-sm text-slate-600">{children}</p>
+      <h3 className="condensed text-xl">{title}</h3>
+      <p className="mt-2 text-[15px] leading-normal text-muted">{children}</p>
     </div>
   );
 }
@@ -101,22 +105,24 @@ function Fact({ title, children }: { title: string; children: React.ReactNode })
 function SampleOrder() {
   return (
     <div aria-hidden="true">
-      <Card>
-        <div className="flex items-start justify-between gap-3">
+      <Pinned index={1} className="p-5 pt-7">
+        <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <p className="text-sm font-semibold text-slate-900">Hero Sprint Pro 26T cycle</p>
-            <p className="mt-0.5 text-sm text-slate-600">₹4,200 · Meet at Hostel 5</p>
+            <p className="condensed text-[26px] leading-[1.05]">Hero Sprint Pro 26T cycle</p>
+            <p className="mt-1 text-sm text-muted">₹4,200 · Meet at Hostel 5</p>
           </div>
-          <Badge tone="brand">Paid, held</Badge>
+          <Badge tone="brand">Held in escrow</Badge>
         </div>
-        <p className="mt-5 text-sm text-slate-600">Your handover code</p>
-        <p className="mt-2 rounded-xl bg-slate-900 py-4 pl-[0.3em] text-center font-mono text-3xl font-bold tracking-[0.3em] text-white sm:text-4xl">
-          482916
-        </p>
-        <p className="mt-3 text-xs text-slate-500">
-          Share it only after you have the item. Entering it pays the seller.
-        </p>
-      </Card>
+        <StickyNote degrees={-1.2} className="mt-6 px-5 py-5">
+          <p className="eyebrow">Your handover code</p>
+          <p className="condensed mt-1.5 text-6xl leading-none font-extrabold tracking-[0.14em]">
+            482<span className="ml-[0.2em]">916</span>
+          </p>
+          <p className="mt-2 text-sm">
+            Share it only after you have the item. Entering it pays the seller.
+          </p>
+        </StickyNote>
+      </Pinned>
     </div>
   );
 }

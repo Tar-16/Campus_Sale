@@ -1,11 +1,12 @@
 import type { ReactNode } from 'react';
+import { Pinned } from './Pinned';
 import { Card } from './ui';
 
 // Placeholders shaped like the content that replaces them, so a page does not
 // jump when its data arrives. Only the label reaches assistive technology.
 
 function Bar({ className }: { className: string }) {
-  return <div className={`rounded-md bg-slate-200 ${className}`} />;
+  return <div className={`bg-photo ${className}`} />;
 }
 
 function Skeleton({ label, children }: { label: string; children: ReactNode }) {
@@ -19,22 +20,24 @@ function Skeleton({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
+/** Cards at least 320px wide, as many to a row as fit; one on a phone. */
+export const listingGridClass =
+  'grid grid-cols-[repeat(auto-fill,minmax(min(320px,100%),1fr))] gap-x-8 gap-y-10';
+
 const times = (n: number) => Array.from({ length: n }, (_, i) => i);
 
 /** The browse grid. */
 export function ListingGridSkeleton({ label, count = 6 }: { label: string; count?: number }) {
   return (
     <Skeleton label={label}>
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <div className={listingGridClass}>
         {times(count).map((i) => (
-          <Card key={i} padding="none" className="overflow-hidden">
-            <div className="aspect-4/3 bg-slate-200" />
-            <div className="space-y-3 p-4">
-              <Bar className="h-4 w-3/4" />
-              <Bar className="h-3 w-full" />
-              <Bar className="h-6 w-1/2" />
-            </div>
-          </Card>
+          <Pinned key={i} index={i} className="space-y-3 p-3.5 pb-5">
+            <Bar className="aspect-4/3" />
+            <Bar className="h-6 w-3/4" />
+            <Bar className="h-3 w-full" />
+            <Bar className="h-5 w-1/2" />
+          </Pinned>
         ))}
       </div>
     </Skeleton>
@@ -45,16 +48,16 @@ export function ListingGridSkeleton({ label, count = 6 }: { label: string; count
 export function RowsSkeleton({ label, count = 3 }: { label: string; count?: number }) {
   return (
     <Skeleton label={label}>
-      <div className="space-y-3">
+      <div className="space-y-7">
         {times(count).map((i) => (
-          <Card key={i} padding="sm" className="flex gap-4">
-            <div className="size-20 shrink-0 rounded-xl bg-slate-200" />
+          <Pinned key={i} index={i} shape="row" className="flex gap-4 p-4">
+            <Bar className="size-20 shrink-0 sm:size-24" />
             <div className="flex-1 space-y-3 py-1">
               <Bar className="h-4 w-2/3" />
               <Bar className="h-3 w-1/2" />
               <Bar className="h-3 w-1/3" />
             </div>
-          </Card>
+          </Pinned>
         ))}
       </div>
     </Skeleton>
@@ -65,14 +68,14 @@ export function RowsSkeleton({ label, count = 3 }: { label: string; count?: numb
 export function LinesSkeleton({ label, count = 4 }: { label: string; count?: number }) {
   return (
     <Skeleton label={label}>
-      <Card padding="none" className="divide-y divide-slate-100">
+      <Pinned shape="row" className="divide-y-2 divide-dashed divide-rule">
         {times(count).map((i) => (
           <div key={i} className="space-y-2.5 px-4 py-4">
             <Bar className="h-3.5 w-1/2" />
             <Bar className="h-3 w-3/4" />
           </div>
         ))}
-      </Card>
+      </Pinned>
     </Skeleton>
   );
 }
@@ -81,8 +84,8 @@ export function LinesSkeleton({ label, count = 4 }: { label: string; count?: num
 export function ListingDetailSkeleton({ label }: { label: string }) {
   return (
     <Skeleton label={label}>
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
-        <div className="aspect-4/3 rounded-2xl bg-slate-200" />
+      <div className="grid gap-8 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
+        <Bar className="aspect-4/3" />
         <div className="space-y-4">
           <Bar className="h-5 w-1/3" />
           <Bar className="h-8 w-4/5" />

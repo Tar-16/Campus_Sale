@@ -15,7 +15,7 @@ export function RatingBadge({ rating }: { rating: Rating }) {
     <span
       role="img"
       aria-label={label}
-      className={`text-xs font-medium ${rating.count === 0 ? 'text-slate-500' : 'text-amber-700'}`}
+      className={`text-sm ${rating.count === 0 ? 'text-muted' : ''}`}
     >
       <span aria-hidden="true">{formatRating(rating)}</span>
     </span>
@@ -24,10 +24,10 @@ export function RatingBadge({ rating }: { rating: Rating }) {
 
 export function Stars({ value }: { value: number }) {
   return (
-    <span role="img" aria-label={`${value} out of 5 stars`} className="text-amber-500">
+    <span role="img" aria-label={`${value} out of 5 stars`} className="text-lg leading-none">
       <span aria-hidden="true">
         {'★'.repeat(value)}
-        <span className="text-slate-300">{'★'.repeat(5 - value)}</span>
+        <span className="text-muted">{'☆'.repeat(5 - value)}</span>
       </span>
     </span>
   );
@@ -35,19 +35,17 @@ export function Stars({ value }: { value: number }) {
 
 export function ReviewList({ reviews }: { reviews: Review[] }) {
   return (
-    <ul className="space-y-3">
+    <ul className="divide-y-2 divide-dashed divide-rule">
       {reviews.map((r) => (
-        <li key={r.id}>
-          <Card padding="sm">
-            <div className="flex items-center justify-between gap-2">
-              <Stars value={r.rating} />
-              <span className="text-xs text-slate-500">{formatAge(r.createdAt)}</span>
-            </div>
-            {r.text ? <p className="mt-1 text-sm text-slate-800">{r.text}</p> : null}
-            <p className="mt-1 text-xs text-slate-500">
-              {r.reviewer.name} · {r.listingTitle}
-            </p>
-          </Card>
+        <li key={r.id} className="py-3.5 first:pt-0 last:pb-0">
+          <div className="flex items-center justify-between gap-2">
+            <Stars value={r.rating} />
+            <span className="text-[13px] text-muted">{formatAge(r.createdAt)}</span>
+          </div>
+          {r.text ? <p className="mt-1 text-[15px]">{r.text}</p> : null}
+          <p className="mt-1 text-[13px] text-muted">
+            {r.reviewer.name} · {r.listingTitle}
+          </p>
         </li>
       ))}
     </ul>
@@ -87,12 +85,12 @@ export function OrderReviews({ orderId, otherName }: { orderId: string; otherNam
       {canReview ? (
         <form onSubmit={onSubmit} className="space-y-3">
           <fieldset>
-            <legend className="mb-1.5 text-sm font-medium text-slate-700">
+            <legend className="mb-1.5 text-[15px] font-semibold">
               How was dealing with {otherName}?
             </legend>
             <div className="flex gap-1">
               {[1, 2, 3, 4, 5].map((n) => (
-                <label key={n} className="cursor-pointer">
+                <label key={n} className="relative cursor-pointer">
                   <input
                     type="radio"
                     name={`rating-${orderId}`}
@@ -104,11 +102,11 @@ export function OrderReviews({ orderId, otherName }: { orderId: string; otherNam
                   />
                   <span
                     aria-hidden="true"
-                    className={`inline-flex size-11 items-center justify-center rounded-xl text-2xl peer-focus-visible:outline-2 peer-focus-visible:outline-brand-600 ${
-                      n <= rating ? 'text-amber-500' : 'text-slate-300'
+                    className={`inline-flex size-11 items-center justify-center text-3xl peer-focus-visible:outline-3 peer-focus-visible:outline-red ${
+                      n <= rating ? 'text-red' : 'text-muted'
                     }`}
                   >
-                    ★
+                    {n <= rating ? '★' : '☆'}
                   </span>
                 </label>
               ))}
@@ -130,7 +128,7 @@ export function OrderReviews({ orderId, otherName }: { orderId: string; otherNam
       {items.length > 0 ? (
         <ReviewList reviews={items} />
       ) : canReview ? null : (
-        <p className="text-sm text-slate-600">No reviews on this order yet.</p>
+        <p className="text-sm text-muted">No reviews on this order yet.</p>
       )}
     </Card>
   );

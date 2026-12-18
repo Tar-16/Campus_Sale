@@ -90,6 +90,11 @@ these phases implement are in [order-state-machine.md](order-state-machine.md).
 - [x] README with architecture, the state machine, the concurrency story and setup.
 - [x] ADRs for the decisions worth explaining (0001 to 0003); DEFERRED.md updated (#7).
 
+## Phase: Noticeboard UI
+
+- [x] The whole web app restyled as a campus noticeboard: new colours, type, header, listing
+      cards, order page and toasts. Visual only, with no API or data changes.
+
 ## Skipped or only partly done
 
 Ticked above, but worth being plain about:

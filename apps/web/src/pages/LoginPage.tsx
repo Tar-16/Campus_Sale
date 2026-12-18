@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router';
-import { Button, Card, Field, FormError, useDocumentTitle } from '../components/ui';
+import { Pinned } from '../components/Pinned';
+import { Button, Field, FormError, LinkButton, useDocumentTitle } from '../components/ui';
 import { ApiError } from '../lib/api';
 import { useAuth } from '../lib/auth';
 
@@ -84,10 +85,10 @@ export function LoginPage() {
 
   return (
     <div className="mx-auto w-full max-w-md py-6 sm:py-16">
-      <Card>
+      <Pinned index={2} className="px-5 py-8 sm:px-8">
         {step === 'email' ? (
-          <form onSubmit={sendCode} className="space-y-4" noValidate>
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900">Sign in</h1>
+          <form onSubmit={sendCode} className="space-y-5" noValidate>
+            <h1 className="condensed text-4xl leading-none font-extrabold">Sign in</h1>
             <Field
               label="College email"
               type="email"
@@ -101,16 +102,21 @@ export function LoginPage() {
               onChange={(e) => setEmail(e.target.value)}
             />
             <FormError>{error}</FormError>
-            <Button type="submit" disabled={busy || email.trim() === ''} className="w-full">
+            <Button
+              type="submit"
+              variant="accent"
+              disabled={busy || email.trim() === ''}
+              className="w-full"
+            >
               {busy ? 'Sending…' : 'Email me a code'}
             </Button>
           </form>
         ) : (
-          <form onSubmit={verify} className="space-y-4" noValidate>
+          <form onSubmit={verify} className="space-y-5" noValidate>
             <div>
-              <h1 className="text-2xl font-bold tracking-tight text-slate-900">Enter your code</h1>
-              <p className="mt-1 text-sm text-slate-600">
-                Sent to <span className="font-medium text-slate-900">{email}</span>
+              <h1 className="condensed text-4xl leading-none font-extrabold">Enter your code</h1>
+              <p className="mt-2 text-[15px] text-muted">
+                Sent to <span className="font-semibold text-ink">{email}</span>
               </p>
             </div>
             <Field
@@ -125,7 +131,7 @@ export function LoginPage() {
               placeholder="123456"
               value={code}
               onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-              className="tracking-[0.4em]"
+              className="font-display text-2xl font-bold tracking-[0.3em]"
             />
             {needsName ? (
               <Field
@@ -142,16 +148,14 @@ export function LoginPage() {
             <FormError>{error}</FormError>
             <Button
               type="submit"
+              variant="accent"
               disabled={busy || code.length !== 6 || (needsName && name.trim() === '')}
               className="w-full"
             >
               {busy ? 'Checking…' : 'Sign in'}
             </Button>
-            <div className="flex justify-between text-sm">
-              <Button
-                type="button"
-                variant="ghost"
-                className="px-2"
+            <div className="flex flex-wrap justify-between gap-3">
+              <LinkButton
                 onClick={() => {
                   setStep('email');
                   setCode('');
@@ -160,20 +164,14 @@ export function LoginPage() {
                 }}
               >
                 Use another email
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                className="px-2"
-                disabled={busy}
-                onClick={sendCode}
-              >
+              </LinkButton>
+              <LinkButton disabled={busy} onClick={sendCode}>
                 Resend code
-              </Button>
+              </LinkButton>
             </div>
           </form>
         )}
-      </Card>
+      </Pinned>
     </div>
   );
 }

@@ -32,5 +32,7 @@ export async function signIn(page: Page, email: string, name?: string) {
     await page.getByLabel('Your name').fill(name);
     await page.getByRole('button', { name: 'Sign in' }).click();
   }
-  await expect(page.getByRole('heading', { level: 1, name: 'Browse' })).toBeVisible();
+  await expect(
+    page.getByRole('heading', { level: 1, name: "Stuff your seniors don't need anymore" }),
+  ).toBeVisible();
 }

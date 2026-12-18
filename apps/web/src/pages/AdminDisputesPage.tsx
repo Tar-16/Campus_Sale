@@ -1,9 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
+import { Pinned } from '../components/Pinned';
 import { PanelsSkeleton } from '../components/skeletons';
 import {
   Button,
-  Card,
   EmptyState,
   ErrorState,
   FormError,
@@ -18,7 +18,7 @@ import { formatPrice } from '../lib/listings';
 import { orderErrorMessage } from '../lib/orders';
 import type { Dispute } from '../lib/payments';
 
-function DisputeCard({ dispute }: { dispute: Dispute }) {
+function DisputeCard({ dispute, index }: { dispute: Dispute; index: number }) {
   const { api } = useAuth();
   const queryClient = useQueryClient();
   const [note, setNote] = useState('');
@@ -39,15 +39,15 @@ function DisputeCard({ dispute }: { dispute: Dispute }) {
 
   return (
     <li>
-      <Card className="space-y-3">
+      <Pinned index={index} shape="row" className="space-y-4 p-5 sm:p-6">
         <div>
           <SectionTitle>{order.listing.title}</SectionTitle>
-          <p className="text-sm text-slate-600">
+          <p className="mt-1.5 text-sm text-muted">
             {formatPrice(order.amountPaise)} · Buyer: {order.buyer.name} · Seller:{' '}
             {order.seller.name}
           </p>
         </div>
-        <blockquote className="rounded-xl bg-slate-50 px-3.5 py-2.5 text-sm text-slate-800">
+        <blockquote className="border-l-4 border-red bg-paper px-4 py-3 text-[15px]">
           {dispute.reason ?? 'No reason given.'}
         </blockquote>
         <TextArea
@@ -57,7 +57,7 @@ function DisputeCard({ dispute }: { dispute: Dispute }) {
           value={note}
           onChange={(e) => setNote(e.target.value)}
         />
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-2.5">
           <Button
             variant="danger"
             disabled={note.trim().length < 3 || resolve.isPending}
@@ -77,7 +77,7 @@ function DisputeCard({ dispute }: { dispute: Dispute }) {
             ? orderErrorMessage(resolve.error instanceof ApiError ? resolve.error.code : '')
             : null}
         </FormError>
-      </Card>
+      </Pinned>
     </li>
   );
 }
@@ -109,9 +109,9 @@ export function AdminDisputesPage() {
       ) : disputes.data.items.length === 0 ? (
         <EmptyState title="No open disputes">Nothing needs a decision right now.</EmptyState>
       ) : (
-        <ul className="space-y-3">
-          {disputes.data.items.map((d) => (
-            <DisputeCard key={d.order.id} dispute={d} />
+        <ul className="space-y-7">
+          {disputes.data.items.map((d, index) => (
+            <DisputeCard key={d.order.id} dispute={d} index={index} />
           ))}
         </ul>
       )}
