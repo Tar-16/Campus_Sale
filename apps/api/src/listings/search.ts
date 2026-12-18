@@ -124,7 +124,13 @@ export async function searchListings(
   const limit = Math.min(filters.limit ?? config.search.defaultPageSize, config.search.maxPageSize);
   const cursor = filters.cursor ? decodeCursor(filters.cursor, sort) : null;
 
-  const where: Prisma.Sql[] = [Prisma.sql`l."status" = 'ACTIVE'`];
+  // Moderation: a hidden listing, or any listing of a banned seller, is not for
+  // sale and does not appear (existing orders on it carry on regardless).
+  const where: Prisma.Sql[] = [
+    Prisma.sql`l."status" = 'ACTIVE'`,
+    Prisma.sql`l."hidden_at" IS NULL`,
+    Prisma.sql`u."banned_at" IS NULL`,
+  ];
 
   // Typo tolerance applies to single-word queries only. `word_similarity`
   // compares the whole query against one continuous extent of the title, so on a

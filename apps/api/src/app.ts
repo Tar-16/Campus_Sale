@@ -5,12 +5,18 @@ import { ZodError } from 'zod';
 import { OtpService } from './auth/otpService.js';
 import { authRouter } from './auth/routes.js';
 import { SessionService } from './auth/sessionService.js';
+import { chatRouter } from './chat/routes.js';
+import type { ChatService } from './chat/service.js';
 import type { Config } from './config.js';
 import type { Db } from './db.js';
 import type { EmailSender } from './email/sender.js';
 import { HttpError } from './lib/httpError.js';
 import { type RateLimitStore, rateLimit } from './lib/rateLimit.js';
 import { listingsRouter, uploadErrorToHttpError } from './listings/routes.js';
+import { moderationRouter } from './moderation/routes.js';
+import { ModerationService } from './moderation/service.js';
+import { notificationsRouter } from './notifications/routes.js';
+import { reviewsRouter } from './reviews/routes.js';
 import { escrowRouter } from './escrow/routes.js';
 import { ordersRouter } from './orders/routes.js';
 import type { OrderScheduler } from './orders/timeouts.js';
@@ -29,6 +35,8 @@ export interface AppDeps {
   orderScheduler: OrderScheduler;
   /** Payment attempts, results and refunds, over the configured PaymentProvider. */
   payments: PaymentService;
+  /** Chat rules, shared with the Socket.IO server (chat/socket.ts). */
+  chat: ChatService;
   /** The mock provider's simulated hosted checkout; only with PAYMENT_PROVIDER=mock. */
   mockGateway?: MockGateway;
   /**
@@ -47,6 +55,7 @@ export function createApp({
   storage,
   orderScheduler,
   payments,
+  chat,
   mockGateway,
   serveUploadsFrom,
 }: AppDeps) {
@@ -98,7 +107,11 @@ export function createApp({
   app.use(escrowRouter({ config, db, storage, payments }));
   app.use(paymentsRouter({ config, db, storage, payments }));
   if (mockGateway) app.use(mockGatewayRouter({ config, db, gateway: mockGateway }));
+  app.use(reviewsRouter({ config, db, storage }));
   app.use(ordersRouter({ config, db, storage, scheduler: orderScheduler, payments }));
+  app.use(chatRouter({ config, db, chat }));
+  app.use(notificationsRouter({ config, db }));
+  app.use(moderationRouter({ config, db, moderation: new ModerationService(db, sessions) }));
   app.use(listingsRouter({ config, db, storage }));
 
   // Express identifies error handlers by their 4-argument signature.

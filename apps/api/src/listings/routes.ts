@@ -6,6 +6,7 @@ import { requireAuth } from '../auth/middleware.js';
 import { HttpError, badRequest, conflict, forbidden, notFound } from '../lib/httpError.js';
 import type { StorageProvider } from '../storage/provider.js';
 import { ACTIVE_ORDER_STATUSES } from '../orders/stateMachine.js';
+import { sellerRating, sellerRatings } from '../reviews/ratings.js';
 import { MAX_IMAGES_PER_LISTING, detectImageType } from './images.js';
 import { toPublicListing, toPublicSummary } from './serialize.js';
 import { searchListings } from './search.js';
@@ -31,7 +32,7 @@ export function listingsRouter(deps: { config: Config; db: Db; storage: StorageP
 
   // Every listings route needs a session: this is a campus marketplace, and
   // nothing here is meant to be readable by the open internet.
-  router.use(requireAuth(config));
+  router.use(requireAuth(config, db));
 
   /** The listing, or 404; `requireOwner` also rejects other people's listings. */
   async function loadOwned(listingId: string, userId: string) {
@@ -87,8 +88,12 @@ export function listingsRouter(deps: { config: Config; db: Db; storage: StorageP
       cursor: query.cursor,
       limit: query.limit,
     });
+    const ratings = await sellerRatings(
+      db,
+      page.items.map((row) => row.sellerId),
+    );
     res.json({
-      items: page.items.map((row) => toPublicSummary(row, storage)),
+      items: page.items.map((row) => toPublicSummary(row, storage, ratings.get(row.sellerId))),
       nextCursor: page.nextCursor,
     });
   });
@@ -100,14 +105,28 @@ export function listingsRouter(deps: { config: Config; db: Db; storage: StorageP
       include: listingInclude,
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     });
-    res.json({ items: listings.map((l) => toPublicListing(l, storage)) });
+    const rating = await sellerRating(db, req.auth!.userId);
+    res.json({
+      items: listings.map((l) => toPublicListing({ ...l, sellerRating: rating }, storage)),
+    });
   });
 
   router.get('/listings/:id', async (req, res) => {
     const id = uuidParam.parse(req.params.id);
-    const listing = await db.listing.findUnique({ where: { id }, include: listingInclude });
+    const listing = await db.listing.findUnique({
+      where: { id },
+      include: { ...listingInclude, seller: { select: { id: true, name: true, bannedAt: true } } },
+    });
     if (!listing) throw notFound('listing_not_found');
-    res.json({ listing: toPublicListing(listing, storage) });
+    // Hidden by a moderator, or the seller is banned: gone for everyone except
+    // the seller (who sees it marked hidden) and admins. Order pages do not
+    // depend on this route, so existing orders keep working.
+    const privileged = listing.sellerId === req.auth!.userId || req.auth!.role === 'ADMIN';
+    if ((listing.hiddenAt || listing.seller.bannedAt) && !privileged) {
+      throw notFound('listing_not_found');
+    }
+    const rating = await sellerRating(db, listing.sellerId);
+    res.json({ listing: toPublicListing({ ...listing, sellerRating: rating }, storage) });
   });
 
   // --- Create, edit, remove --------------------------------------------------
@@ -281,14 +300,25 @@ export function listingsRouter(deps: { config: Config; db: Db; storage: StorageP
 
   router.get('/wishlist', async (req, res) => {
     const items = await db.wishlistItem.findMany({
-      where: { userId: req.auth!.userId },
+      // Moderated listings drop out of everyone's saved list too.
+      where: {
+        userId: req.auth!.userId,
+        listing: { hiddenAt: null, seller: { bannedAt: null } },
+      },
       orderBy: [{ createdAt: 'desc' }],
       include: { listing: { include: listingInclude } },
     });
+    const ratings = await sellerRatings(
+      db,
+      items.map((w) => w.listing.sellerId),
+    );
     res.json({
       items: items.map((w) => ({
         savedAt: w.createdAt.toISOString(),
-        listing: toPublicListing(w.listing, storage),
+        listing: toPublicListing(
+          { ...w.listing, sellerRating: ratings.get(w.listing.sellerId) },
+          storage,
+        ),
       })),
     });
   });
@@ -296,7 +326,7 @@ export function listingsRouter(deps: { config: Config; db: Db; storage: StorageP
   router.put('/wishlist/:listingId', async (req, res) => {
     const listingId = uuidParam.parse(req.params.listingId);
     const listing = await db.listing.findUnique({ where: { id: listingId } });
-    if (!listing) throw notFound('listing_not_found');
+    if (!listing || listing.hiddenAt) throw notFound('listing_not_found');
     if (listing.sellerId === req.auth!.userId) throw badRequest('cannot_wishlist_own_listing');
 
     // PUT and an upsert, so saving twice is the same as saving once: the

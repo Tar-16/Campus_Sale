@@ -7,6 +7,9 @@ import { ListingFormPage } from './pages/ListingFormPage';
 import { LoginPage } from './pages/LoginPage';
 import { MyListingsPage } from './pages/MyListingsPage';
 import { AdminDisputesPage } from './pages/AdminDisputesPage';
+import { AdminModerationPage } from './pages/AdminModerationPage';
+import { ConversationPage, MessagesPage } from './pages/MessagesPage';
+import { ProfilePage } from './pages/ProfilePage';
 import { EarningsPage } from './pages/EarningsPage';
 import { MockCheckoutPage } from './pages/MockCheckoutPage';
 import { MyOrdersPage } from './pages/MyOrdersPage';
@@ -66,6 +69,10 @@ export function App() {
         <Route path="checkout/mock/:providerPaymentId" element={<MockCheckoutPage />} />
         <Route path="earnings" element={<EarningsPage />} />
         <Route path="admin/disputes" element={<AdminDisputesPage />} />
+        <Route path="admin/moderation" element={<AdminModerationPage />} />
+        <Route path="messages" element={<MessagesPage />} />
+        <Route path="messages/:id" element={<ConversationPage />} />
+        <Route path="users/:id" element={<ProfilePage />} />
         <Route path="wishlist" element={<WishlistPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>

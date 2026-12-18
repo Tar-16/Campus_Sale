@@ -40,7 +40,7 @@ export function ordersRouter(deps: {
   const { config, db, storage, scheduler, payments } = deps;
   const ctx = { db, config };
   const router = Router();
-  router.use('/orders', requireAuth(config));
+  router.use('/orders', requireAuth(config, db));
 
   const actorFor = (req: Request): Actor => ({
     type: 'user',

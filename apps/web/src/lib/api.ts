@@ -16,6 +16,16 @@ import type {
   MockCheckout,
   OpenedPayment,
 } from './payments';
+import type {
+  AdminReport,
+  AppNotification,
+  Conversation,
+  Message,
+  ModerationState,
+  Rating,
+  ReportReason,
+  Review,
+} from './trust';
 
 export interface PublicUser {
   id: string;
@@ -132,6 +142,20 @@ export class ApiClient {
     return this.accessToken !== null;
   }
 
+  /** The current access token, for the chat socket's handshake. */
+  getAccessToken() {
+    return this.accessToken;
+  }
+
+  /**
+   * An admin banned this account: the API answers 403 `account_banned` on every
+   * call. End the session here so the app drops to the login page.
+   */
+  endBannedSession() {
+    this.accessToken = null;
+    this.emitSignedOut();
+  }
+
   async request<T>(path: string, options: RequestOptions = {}): Promise<T> {
     const { json, form, retried, headers, ...rest } = options;
     const res = await this.fetchImpl(`${this.baseUrl}${path}`, {
@@ -159,6 +183,7 @@ export class ApiClient {
     if (res.status === 204) return undefined as T;
 
     const body = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+    if (res.status === 403 && body['error'] === 'account_banned') this.endBannedSession();
     if (!res.ok) {
       throw new ApiError(
         res.status,
@@ -389,6 +414,137 @@ export class ApiClient {
       method: 'POST',
       json: { decision, note },
     });
+  }
+
+  // --- Chat ------------------------------------------------------------------
+
+  conversations() {
+    return this.request<{ items: Conversation[] }>('/conversations');
+  }
+
+  conversation(id: string) {
+    return this.request<{ conversation: Conversation }>(`/conversations/${id}`);
+  }
+
+  /** "Message seller": finds or starts the buyer's conversation about a listing. */
+  openListingConversation(listingId: string) {
+    return this.request<{ conversation: Conversation }>(`/conversations/listing/${listingId}`, {
+      method: 'POST',
+    });
+  }
+
+  openOrderConversation(orderId: string) {
+    return this.request<{ conversation: Conversation }>(`/conversations/order/${orderId}`, {
+      method: 'POST',
+    });
+  }
+
+  /** Newest first. */
+  messages(conversationId: string, cursor?: string) {
+    const qs = cursor ? `?cursor=${encodeURIComponent(cursor)}` : '';
+    return this.request<{ items: Message[]; nextCursor: string | null }>(
+      `/conversations/${conversationId}/messages${qs}`,
+    );
+  }
+
+  /** The REST fallback when the socket is down. */
+  sendMessage(conversationId: string, body: string) {
+    return this.request<{ message: Message }>(`/conversations/${conversationId}/messages`, {
+      method: 'POST',
+      json: { body },
+    });
+  }
+
+  markConversationRead(conversationId: string) {
+    return this.request<void>(`/conversations/${conversationId}/read`, { method: 'POST' });
+  }
+
+  // --- Notifications ---------------------------------------------------------
+
+  notifications(cursor?: string) {
+    const qs = cursor ? `?cursor=${encodeURIComponent(cursor)}` : '';
+    return this.request<{ items: AppNotification[]; nextCursor: string | null }>(
+      `/notifications${qs}`,
+    );
+  }
+
+  unreadNotificationCount() {
+    return this.request<{ count: number }>('/notifications/unread-count');
+  }
+
+  markNotificationRead(id: string) {
+    return this.request<void>(`/notifications/${id}/read`, { method: 'POST' });
+  }
+
+  markAllNotificationsRead() {
+    return this.request<void>('/notifications/read-all', { method: 'POST' });
+  }
+
+  // --- Reviews and profiles --------------------------------------------------
+
+  orderReviews(orderId: string) {
+    return this.request<{ items: Review[]; canReview: boolean }>(`/orders/${orderId}/reviews`);
+  }
+
+  submitReview(orderId: string, input: { rating: number; text: string }) {
+    return this.request<{ review: Review }>(`/orders/${orderId}/reviews`, {
+      method: 'POST',
+      json: input,
+    });
+  }
+
+  profile(userId: string) {
+    return this.request<{
+      user: { id: string; name: string; memberSince: string; banned?: boolean };
+      sellerRating: Rating;
+      reviews: Review[];
+      listings: Listing[];
+    }>(`/users/${userId}`);
+  }
+
+  // --- Reports and moderation ------------------------------------------------
+
+  report(input: {
+    targetType: 'LISTING' | 'USER';
+    targetId: string;
+    reason: ReportReason;
+    details: string;
+  }) {
+    return this.request<{ report: { id: string; status: string } }>('/reports', {
+      method: 'POST',
+      json: input,
+    });
+  }
+
+  adminReports(status: 'OPEN' | 'RESOLVED' | 'DISMISSED' = 'OPEN') {
+    return this.request<{ items: AdminReport[] }>(`/admin/reports?status=${status}`);
+  }
+
+  moderationState() {
+    return this.request<ModerationState>('/admin/moderation');
+  }
+
+  dismissReport(reportId: string) {
+    return this.request<void>(`/admin/reports/${reportId}/dismiss`, { method: 'POST' });
+  }
+
+  hideListing(listingId: string, reason: string) {
+    return this.request<void>(`/admin/listings/${listingId}/hide`, {
+      method: 'POST',
+      json: { reason },
+    });
+  }
+
+  restoreListing(listingId: string) {
+    return this.request<void>(`/admin/listings/${listingId}/restore`, { method: 'POST' });
+  }
+
+  banUser(userId: string, reason: string) {
+    return this.request<void>(`/admin/users/${userId}/ban`, { method: 'POST', json: { reason } });
+  }
+
+  unbanUser(userId: string) {
+    return this.request<void>(`/admin/users/${userId}/unban`, { method: 'POST' });
   }
 }
 

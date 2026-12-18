@@ -1,8 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Link, useParams } from 'react-router';
+import { Link, useNavigate, useParams } from 'react-router';
 import { BuyPanel } from '../components/BuyPanel';
 import { CoverImage } from '../components/ListingCard';
+import { ReportForm } from '../components/ReportForm';
+import { RatingBadge } from '../components/Reviews';
 import { Badge, Button, Card, EmptyState, Loading } from '../components/ui';
 import { ApiError } from '../lib/api';
 import { useAuth } from '../lib/auth';
@@ -32,6 +34,12 @@ export function ListingDetailPage() {
   const toggleSaved = useMutation({
     mutationFn: () => (saved ? api.removeFromWishlist(id) : api.addToWishlist(id)),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['wishlist'] }),
+  });
+
+  const navigate = useNavigate();
+  const messageSeller = useMutation({
+    mutationFn: () => api.openListingConversation(id),
+    onSuccess: ({ conversation }) => void navigate(`/messages/${conversation.id}`),
   });
 
   if (listing.isPending) return <Loading label="Loading listing…" />;
@@ -109,6 +117,7 @@ export function ListingDetailPage() {
               <Badge>{CONDITION_LABELS[item.condition]}</Badge>
               {item.cashEnabled ? <Badge tone="warn">Cash in person ok</Badge> : null}
               {item.status !== 'ACTIVE' ? <Badge>{STATUS_LABELS[item.status]}</Badge> : null}
+              {item.hidden ? <Badge tone="bad">Hidden by a moderator</Badge> : null}
             </div>
             <h1 className="mt-2.5 text-2xl font-bold tracking-tight text-slate-900">
               {item.title}
@@ -121,8 +130,13 @@ export function ListingDetailPage() {
           <dl className="grid grid-cols-1 gap-y-2 text-sm sm:grid-cols-[auto_1fr] sm:gap-x-4">
             <dt className="font-medium text-slate-500">Seller</dt>
             <dd className="text-slate-900">
-              {item.seller.name}
-              {isOwner ? ' (you)' : ''}
+              <Link
+                to={`/users/${item.seller.id}`}
+                className="font-medium text-brand-700 hover:underline"
+              >
+                {item.seller.name}
+              </Link>
+              {isOwner ? ' (you)' : ''} <RatingBadge rating={item.seller.rating} />
             </dd>
             <dt className="font-medium text-slate-500">Meet at</dt>
             <dd className="text-slate-900">{item.location}</dd>
@@ -166,7 +180,20 @@ export function ListingDetailPage() {
                 >
                   {saved ? '♥ Saved' : '♡ Save for later'}
                 </Button>
+                <Button
+                  variant="secondary"
+                  disabled={messageSeller.isPending}
+                  onClick={() => messageSeller.mutate()}
+                >
+                  Message seller
+                </Button>
               </div>
+              {messageSeller.isError ? (
+                <p role="alert" className="text-sm text-rose-700">
+                  You can't start a conversation about this listing right now.
+                </p>
+              ) : null}
+              <ReportForm targetType="LISTING" targetId={item.id} label="Report this listing" />
             </div>
           )}
         </div>

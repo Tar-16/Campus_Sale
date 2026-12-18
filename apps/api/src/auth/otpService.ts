@@ -90,6 +90,8 @@ export class OtpService {
     if (!safeEqualHex(expected, otp.codeHash)) throw new AuthError('otp_invalid', 401);
 
     let user = await this.db.user.findUnique({ where: { email } });
+    // A correct code does not get a banned user back in.
+    if (user?.bannedAt) throw new AuthError('account_banned', 403);
     const trimmedName = name?.trim();
     if (!user && !trimmedName) {
       // Correct code but we need a name: don't burn the code or the attempt.

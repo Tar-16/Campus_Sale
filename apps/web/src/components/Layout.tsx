@@ -1,15 +1,20 @@
 import { Link, NavLink, Outlet } from 'react-router';
 import { useAuth } from '../lib/auth';
+import { NotificationBell } from './NotificationBell';
 import { Button } from './ui';
 
 const NAV = [
   { to: '/', label: 'Browse', end: true },
   { to: '/my-listings', label: 'My listings', end: false },
   { to: '/orders', label: 'Orders', end: false },
+  { to: '/messages', label: 'Messages', end: false },
   { to: '/earnings', label: 'Earnings', end: false },
   { to: '/wishlist', label: 'Saved', end: false },
 ];
-const ADMIN_NAV = [{ to: '/admin/disputes', label: 'Disputes', end: false }];
+const ADMIN_NAV = [
+  { to: '/admin/disputes', label: 'Disputes', end: false },
+  { to: '/admin/moderation', label: 'Moderation', end: false },
+];
 
 function NavLinks() {
   const { user } = useAuth();
@@ -62,6 +67,7 @@ export function Layout() {
             <span className="hidden max-w-[14rem] truncate text-sm text-slate-600 lg:block">
               {user?.email}
             </span>
+            <NotificationBell />
             <Button variant="ghost" onClick={() => void signOut()}>
               Sign out
             </Button>

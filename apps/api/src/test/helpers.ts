@@ -5,6 +5,7 @@ import { pg_trgm } from '@electric-sql/pglite/contrib/pg_trgm';
 import { PrismaPGlite } from 'pglite-prisma-adapter';
 import request from 'supertest';
 import { createApp } from '../app.js';
+import { ChatService } from '../chat/service.js';
 import { type Config, loadConfig } from '../config.js';
 import { MemoryEmailSender } from '../email/sender.js';
 import { PrismaClient } from '../generated/prisma/client.js';
@@ -56,6 +57,8 @@ export function createTestApp(db: PrismaClient, env: Record<string, string> = {}
     webhooks,
     config.payments.mockWebhookRetrySeconds,
   );
+  const rateLimitStore = new MemoryRateLimitStore();
+  const chat = new ChatService({ db, config, rateLimitStore, storage });
   const app = createApp({
     config,
     db,
@@ -63,10 +66,11 @@ export function createTestApp(db: PrismaClient, env: Record<string, string> = {}
     storage,
     orderScheduler,
     payments,
+    chat,
     mockGateway,
-    rateLimitStore: new MemoryRateLimitStore(),
+    rateLimitStore,
   });
-  return { app, config, emailSender, storage, orderScheduler, provider, payments, webhooks };
+  return { app, config, emailSender, storage, orderScheduler, provider, payments, webhooks, chat };
 }
 
 /** A 1x1 PNG, used wherever a test needs real image bytes. */
@@ -118,4 +122,83 @@ export async function skipCooldown(db: PrismaClient, email: string) {
     where: { email },
     data: { createdAt: new Date(Date.now() - 120_000) },
   });
+}
+
+export const authHeader = (token: string) => ({ Authorization: `Bearer ${token}` });
+
+export interface TestUser {
+  accessToken: string;
+  refreshToken: string;
+  userId: string;
+  email: string;
+}
+
+/** A signed-in user. `admin` sets the role first, so the token carries it. */
+export async function signIn(
+  ctx: ReturnType<typeof createTestApp>,
+  db: PrismaClient,
+  opts: { admin?: boolean; name?: string } = {},
+): Promise<TestUser> {
+  const email = uniqueEmail(opts.admin ? 'admin' : 'user');
+  if (opts.admin) {
+    await db.user.create({ data: { email, name: opts.name ?? 'Admin', role: 'ADMIN' } });
+  }
+  const session = await login(ctx, email, opts.name ?? 'Test User');
+  const user = await db.user.findUniqueOrThrow({ where: { email } });
+  return {
+    accessToken: session.accessToken,
+    refreshToken: session.refreshToken,
+    userId: user.id,
+    email,
+  };
+}
+
+/** The "Other" category seeded by the listings invariants migration. */
+export const OTHER_CATEGORY_ID = '11111111-0000-4000-8000-000000000006';
+
+export function createListing(
+  db: PrismaClient,
+  sellerId: string,
+  opts: { cash?: boolean; title?: string } = {},
+) {
+  return db.listing.create({
+    data: {
+      sellerId,
+      categoryId: OTHER_CATEGORY_ID,
+      title: opts.title ?? 'Scientific calculator',
+      description: 'fx-991EX, barely used',
+      pricePaise: 90000,
+      condition: 'LIKE_NEW',
+      location: 'Library',
+      cashEnabled: opts.cash ?? false,
+      cashDisclaimerAcceptedAt: opts.cash ? new Date('2026-12-01T00:00:00Z') : null,
+    },
+  });
+}
+
+/**
+ * A cash order taken all the way to `completed` through the real API: created by
+ * the buyer, then the meetup confirmed by both sides.
+ */
+export async function completedCashOrder(
+  ctx: ReturnType<typeof createTestApp>,
+  db: PrismaClient,
+  seller: TestUser,
+  buyer: TestUser,
+) {
+  const listing = await createListing(db, seller.userId, { cash: true });
+  const created = await request(ctx.app)
+    .post('/orders')
+    .set(authHeader(buyer.accessToken))
+    .send({ listingId: listing.id, paymentMode: 'CASH', acceptCashDisclaimer: true })
+    .expect(201);
+  const orderId = created.body.order.id as string;
+  for (const who of [buyer, seller]) {
+    await request(ctx.app)
+      .post(`/orders/${orderId}/events`)
+      .set(authHeader(who.accessToken))
+      .send({ event: 'confirm_meetup' })
+      .expect(200);
+  }
+  return { orderId, listing };
 }

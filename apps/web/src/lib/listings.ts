@@ -1,5 +1,7 @@
 /** Types and helpers shared by the listing pages. Mirrors the API's shapes. */
 
+import type { Rating } from './trust';
+
 export type ListingCondition = 'NEW' | 'LIKE_NEW' | 'GOOD' | 'FAIR';
 export type ListingStatus = 'ACTIVE' | 'RESERVED' | 'SOLD' | 'REMOVED';
 export type ListingSort = 'relevance' | 'newest' | 'price_asc' | 'price_desc';
@@ -25,8 +27,10 @@ export interface Listing {
   sellBy: string | null;
   cashEnabled: boolean;
   status: ListingStatus;
+  /** Hidden by a moderator; only its seller and admins ever see it. */
+  hidden: boolean;
   createdAt: string;
-  seller: { id: string; name: string };
+  seller: { id: string; name: string; rating: Rating };
   category: Category;
   images: ListingImage[];
 }
@@ -41,7 +45,7 @@ export interface ListingSummary {
   sellBy: string | null;
   cashEnabled: boolean;
   createdAt: string;
-  seller: { id: string; name: string };
+  seller: { id: string; name: string; rating: Rating };
   category: Category;
   coverImageUrl: string | null;
   imageCount: number;

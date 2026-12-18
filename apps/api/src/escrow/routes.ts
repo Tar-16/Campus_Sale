@@ -28,7 +28,7 @@ export function escrowRouter(deps: {
   const { config, db, storage, payments } = deps;
   const ctx = { db, config };
   const router = Router();
-  const auth = requireAuth(config);
+  const auth = requireAuth(config, db);
 
   const userActor = (req: Request) =>
     ({

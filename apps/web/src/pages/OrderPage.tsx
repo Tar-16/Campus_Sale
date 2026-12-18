@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Link, useParams } from 'react-router';
+import { Link, useNavigate, useParams } from 'react-router';
+import { OrderReviews } from '../components/Reviews';
 import {
   Badge,
   Button,
@@ -231,6 +232,8 @@ export function OrderPage() {
         <Badge tone={status.tone}>{status.label}</Badge>
       </div>
 
+      <MessageOtherSide orderId={o.id} name={other.name} />
+
       {o.status === 'paid_held' && isBuyer ? <HandoverCodePanel order={o} /> : null}
       {o.allowedEvents.includes('confirm_handover') ? <HandoverEntry order={o} /> : null}
       {o.allowedEvents.includes('raise_dispute') ? <DisputeForm order={o} /> : null}
@@ -265,6 +268,22 @@ export function OrderPage() {
           </p>
         </Card>
       ) : null}
+      {o.status === 'completed' ? <OrderReviews orderId={o.id} otherName={other.name} /> : null}
     </div>
+  );
+}
+
+/** Opens (or creates) the order's conversation and goes to it. */
+function MessageOtherSide({ orderId, name }: { orderId: string; name: string }) {
+  const { api } = useAuth();
+  const navigate = useNavigate();
+  const open = useMutation({
+    mutationFn: () => api.openOrderConversation(orderId),
+    onSuccess: ({ conversation }) => void navigate(`/messages/${conversation.id}`),
+  });
+  return (
+    <Button variant="secondary" disabled={open.isPending} onClick={() => open.mutate()}>
+      Message {name}
+    </Button>
   );
 }

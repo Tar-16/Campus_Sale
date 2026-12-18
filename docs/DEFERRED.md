@@ -66,9 +66,19 @@ Tick an item off when it is done, and add a short note or link to the commit.
 - [ ] **Trust score:** a per-user score from completed orders, reviews, disputes and reports, shown on profiles.
 - [ ] **Duplicate-listing detection:** flag near-identical listings (similar title, images or description) from the same or different users.
 - [ ] **Suspicious-account flagging:** automatic flags for patterns such as many cancellations, many reports or many no-shows.
+- [ ] **Moderation audit log and appeals**
+  - *One-day build:* the hide/ban reason is stored on the listing or user, and acted-on
+    reports record who resolved them and when.
+  - *To do:* an append-only `moderation_actions` table (who did what, when, why, including
+    restores and unbans), notifying the affected user, and an appeal flow.
 
 ## Chat and notifications
 
+- [ ] **Realtime across several API instances**
+  - *One-day build:* one API process; the socket server listens to an in-process event bus
+    (see [ADR 0003](adr/0003-realtime-and-moderation.md)).
+  - *To do:* add the Socket.IO Redis adapter and move the bus to Redis pub/sub (or Postgres
+    `LISTEN/NOTIFY`), so an event raised on one instance reaches sockets on another.
 - [ ] **Typing indicators and read receipts** in chat.
 - [ ] **Image messages** in chat.
 - [ ] **Email notifications** for important events (payment received, dispute opened), not only in-app ones.

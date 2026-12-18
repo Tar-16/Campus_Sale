@@ -25,6 +25,11 @@
 //      20260112000000_payments_invariants (payments and handover CHECKs, one
 //                                          captured payment per order, ledger
 //                                          groups balanced by a deferred trigger)
+//      20260114000000_chat_trust_invariants (one listing conversation per buyer,
+//                                          message/review/report CHECKs, one
+//                                          unread message notification per
+//                                          conversation, one open report per
+//                                          reporter and target)
 //  - No business logic here: the state machine's legal TRANSITIONS are enforced
 //    by application code later; this schema only guarantees the states exist and
 //    that a few invariants cannot be violated no matter what the app does.
@@ -121,6 +126,45 @@ enum LedgerEntryType {
   ADJUSTMENT // manual correction, always as a NEW row, never an edit
 }
 
+/// What a conversation is about. ORDER: the buyer and seller of one order.
+/// LISTING: a buyer asking the seller about a listing before buying.
+enum ConversationKind {
+  ORDER
+  LISTING
+}
+
+enum NotificationType {
+  ORDER_STATUS // an order the user is party to changed status (or was created)
+  NEW_MESSAGE // someone wrote in one of the user's conversations
+  DISPUTE // a dispute was raised or decided
+}
+
+/// Which side of the order the reviewed user was on.
+enum ReviewRole {
+  BUYER
+  SELLER
+}
+
+enum ReportTarget {
+  LISTING
+  USER
+}
+
+enum ReportReason {
+  SPAM
+  SCAM
+  PROHIBITED_ITEM
+  HARASSMENT
+  OFFENSIVE
+  OTHER
+}
+
+enum ReportStatus {
+  OPEN
+  RESOLVED // an admin acted on it (hid the listing, banned the user)
+  DISMISSED // an admin decided no action was needed
+}
+
 /// One payment attempt at the provider. An order can have several (a failed
 /// attempt is retried with a new one); at most one is ever `captured`.
 enum PaymentStatus {
@@ -135,22 +179,36 @@ enum PaymentStatus {
 // users: students and admins who can list, buy, and (admins) decide disputes.
 // -----------------------------------------------------------------------------
 model User {
-  id        String   @id @default(uuid()) @db.Uuid
+  id        String    @id @default(uuid()) @db.Uuid
   /// Unique so one person = one account. Expected to be a campus email.
   /// Must be stored lowercase so uniqueness is case-insensitive in practice:
   /// CHECK (email = lower(email)) in [raw SQL]. Callers must lowercase before insert.
-  email     String   @unique
+  email     String    @unique
   name      String
-  role      UserRole @default(STUDENT)
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  role      UserRole  @default(STUDENT)
+  /// Set by an admin. A banned user cannot sign in, refresh, or use any
+  /// authenticated route or the chat socket; banning also revokes every refresh
+  /// token (see moderation/service.ts). Null = in good standing.
+  bannedAt  DateTime? @map("banned_at") @db.Timestamptz(3)
+  banReason String?   @map("ban_reason")
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  listings      Listing[]
-  buyerOrders   Order[]        @relation("OrderBuyer")
-  sellerOrders  Order[]        @relation("OrderSeller")
-  refreshTokens RefreshToken[]
-  wishlist      WishlistItem[]
-  auditEntries  AuditLog[]
+  listings            Listing[]
+  buyerOrders         Order[]        @relation("OrderBuyer")
+  sellerOrders        Order[]        @relation("OrderSeller")
+  refreshTokens       RefreshToken[]
+  wishlist            WishlistItem[]
+  auditEntries        AuditLog[]
+  buyerConversations  Conversation[] @relation("ConversationBuyer")
+  sellerConversations Conversation[] @relation("ConversationSeller")
+  messages            Message[]
+  notifications       Notification[]
+  reviewsWritten      Review[]       @relation("ReviewReviewer")
+  reviewsReceived     Review[]       @relation("ReviewReviewee")
+  reportsFiled        Report[]       @relation("ReportReporter")
+  reportsAgainst      Report[]       @relation("ReportTargetUser")
+  reportsResolved     Report[]       @relation("ReportResolver")
 
   @@map("users")
 }
@@ -219,14 +277,22 @@ model Listing {
   /// disclaimer for this listing. Null until accepted; required if cash_enabled.
   cashDisclaimerAcceptedAt DateTime?     @map("cash_disclaimer_accepted_at") @db.Timestamptz(3)
   status                   ListingStatus @default(ACTIVE)
+  /// Set when an admin hides the listing. Orthogonal to `status` on purpose: an
+  /// order on the listing keeps moving it RESERVED -> SOLD/ACTIVE while hidden,
+  /// and restoring it must not forget where it was. Hidden listings are left out
+  /// of search and cannot be ordered; existing orders continue.
+  hiddenAt                 DateTime?     @map("hidden_at") @db.Timestamptz(3)
+  hiddenReason             String?       @map("hidden_reason")
   createdAt                DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt                DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  seller     User           @relation(fields: [sellerId], references: [id])
-  category   Category       @relation(fields: [categoryId], references: [id])
-  orders     Order[]
-  images     ListingImage[]
-  wishlisted WishlistItem[]
+  seller        User           @relation(fields: [sellerId], references: [id])
+  category      Category       @relation(fields: [categoryId], references: [id])
+  orders        Order[]
+  images        ListingImage[]
+  wishlisted    WishlistItem[]
+  conversations Conversation[]
+  reports       Report[]
 
   @@index([sellerId])
   @@index([status])
@@ -348,6 +414,9 @@ model Order {
   auditLog      AuditLog[]
   payments      Payment[]
   handoverCode  HandoverCode?
+  conversation  Conversation?
+  reviews       Review[]
+  notifications Notification[]
 
   // Plain (non-unique) indexes; the partial UNIQUE index is in the [raw SQL] migration.
   @@index([listingId])
@@ -601,4 +670,152 @@ model RefreshToken {
 
   @@index([userId])
   @@map("refresh_tokens")
+}
+
+// -----------------------------------------------------------------------------
+// conversations: a chat between one buyer and one seller (see chat/).
+//
+// Two kinds:
+//  * ORDER   -- one per order (order_id UNIQUE), created on first open.
+//  * LISTING -- "message seller" before buying: one per buyer per listing,
+//    by a partial UNIQUE index on (listing_id, buyer_id) WHERE kind = 'LISTING'.
+//    [raw SQL]
+// Only the two participants may read or write; the API checks buyer_id and
+// seller_id on every join and history read.
+//
+// CHECKs in [raw SQL]: order_id is set exactly when kind = 'ORDER';
+// buyer_id <> seller_id.
+// -----------------------------------------------------------------------------
+model Conversation {
+  id            String           @id @default(uuid()) @db.Uuid
+  kind          ConversationKind
+  listingId     String           @map("listing_id") @db.Uuid
+  orderId       String?          @unique @map("order_id") @db.Uuid
+  buyerId       String           @map("buyer_id") @db.Uuid
+  sellerId      String           @map("seller_id") @db.Uuid
+  /// Denormalised for the inbox ordering; bumped with each message.
+  lastMessageAt DateTime?        @map("last_message_at") @db.Timestamptz(3)
+  createdAt     DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  listing       Listing        @relation(fields: [listingId], references: [id])
+  order         Order?         @relation(fields: [orderId], references: [id])
+  buyer         User           @relation("ConversationBuyer", fields: [buyerId], references: [id])
+  seller        User           @relation("ConversationSeller", fields: [sellerId], references: [id])
+  messages      Message[]
+  notifications Notification[]
+
+  @@index([buyerId, lastMessageAt])
+  @@index([sellerId, lastMessageAt])
+  @@index([listingId])
+  @@map("conversations")
+}
+
+// -----------------------------------------------------------------------------
+// messages: one chat message. Plain text only.
+//
+// History is read newest first with a keyset cursor on (created_at, id).
+// CHECK (char_length(body) BETWEEN 1 AND 4000) in [raw SQL]; the API enforces
+// the tighter, configurable CHAT_MESSAGE_MAX_LENGTH.
+// -----------------------------------------------------------------------------
+model Message {
+  id             String   @id @default(uuid()) @db.Uuid
+  conversationId String   @map("conversation_id") @db.Uuid
+  senderId       String   @map("sender_id") @db.Uuid
+  body           String
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  sender       User         @relation(fields: [senderId], references: [id])
+
+  @@index([conversationId, createdAt, id])
+  @@map("messages")
+}
+
+// -----------------------------------------------------------------------------
+// notifications: the in-app inbox behind the bell icon.
+//
+// Written in the same transaction as the event they describe (an order
+// transition writes its notifications next to its audit row), then pushed over
+// the socket after commit. The REST list is the source of truth, so a user who
+// was offline sees everything on their next visit.
+//
+// NEW_MESSAGE notifications collapse: at most ONE unread per user and
+// conversation (partial UNIQUE index in [raw SQL]); a further message updates it.
+// -----------------------------------------------------------------------------
+model Notification {
+  id             String           @id @default(uuid()) @db.Uuid
+  userId         String           @map("user_id") @db.Uuid
+  type           NotificationType
+  /// Ready-to-show sentence, e.g. "Your order for Calculator was paid".
+  body           String
+  /// Where clicking it goes in the web app, e.g. "/orders/<id>".
+  link           String
+  orderId        String?          @map("order_id") @db.Uuid
+  conversationId String?          @map("conversation_id") @db.Uuid
+  readAt         DateTime?        @map("read_at") @db.Timestamptz(3)
+  createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  order        Order?        @relation(fields: [orderId], references: [id])
+  conversation Conversation? @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt, id])
+  @@map("notifications")
+}
+
+// -----------------------------------------------------------------------------
+// reviews: after a completed order, each side may review the other once.
+//
+// UNIQUE (order_id, reviewer_id) -> one review per side per order.
+// CHECKs in [raw SQL]: rating BETWEEN 1 AND 5, reviewer <> reviewee, text
+// length. Eligibility (order completed, reviewer is a party) is checked by the
+// API, which also derives reviewee and role from the order.
+// -----------------------------------------------------------------------------
+model Review {
+  id           String     @id @default(uuid()) @db.Uuid
+  orderId      String     @map("order_id") @db.Uuid
+  reviewerId   String     @map("reviewer_id") @db.Uuid
+  revieweeId   String     @map("reviewee_id") @db.Uuid
+  /// The side the reviewee was on: a seller's rating averages SELLER reviews.
+  revieweeRole ReviewRole @map("reviewee_role")
+  rating       Int
+  text         String     @default("")
+  createdAt    DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  order    Order @relation(fields: [orderId], references: [id])
+  reviewer User  @relation("ReviewReviewer", fields: [reviewerId], references: [id])
+  reviewee User  @relation("ReviewReviewee", fields: [revieweeId], references: [id])
+
+  @@unique([orderId, reviewerId])
+  @@index([revieweeId, revieweeRole, createdAt])
+  @@map("reviews")
+}
+
+// -----------------------------------------------------------------------------
+// reports: a user flags a listing or another user for an admin to look at.
+//
+// CHECKs in [raw SQL]: exactly the target column matching target_type is set;
+// a user cannot report themselves. A partial UNIQUE index allows one OPEN
+// report per reporter per target, so repeated clicks do not flood the queue.
+// -----------------------------------------------------------------------------
+model Report {
+  id           String       @id @default(uuid()) @db.Uuid
+  reporterId   String       @map("reporter_id") @db.Uuid
+  targetType   ReportTarget @map("target_type")
+  listingId    String?      @map("listing_id") @db.Uuid
+  targetUserId String?      @map("target_user_id") @db.Uuid
+  reason       ReportReason
+  details      String       @default("")
+  status       ReportStatus @default(OPEN)
+  resolvedAt   DateTime?    @map("resolved_at") @db.Timestamptz(3)
+  resolvedById String?      @map("resolved_by") @db.Uuid
+  createdAt    DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  reporter   User     @relation("ReportReporter", fields: [reporterId], references: [id])
+  listing    Listing? @relation(fields: [listingId], references: [id])
+  targetUser User?    @relation("ReportTargetUser", fields: [targetUserId], references: [id])
+  resolvedBy User?    @relation("ReportResolver", fields: [resolvedById], references: [id])
+
+  @@index([status, createdAt])
+  @@map("reports")
 }
