@@ -1,22 +1,20 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, useParams } from 'react-router';
-import { Button, Card, EmptyState, FormError, Loading } from '../components/ui';
+import { useParams } from 'react-router';
+import { PanelsSkeleton } from '../components/skeletons';
+import {
+  Button,
+  ButtonLink,
+  Card,
+  EmptyState,
+  FormError,
+  Page,
+  TextLink,
+  useDocumentTitle,
+} from '../components/ui';
 import { ApiError } from '../lib/api';
 import { useAuth } from '../lib/auth';
-import { formatPrice } from '../lib/listings';
+import { formatDateTime, formatPrice } from '../lib/listings';
 import { type AppliedPayment, paymentErrorMessage } from '../lib/payments';
-
-const linkClass =
-  'inline-flex min-h-11 items-center rounded-xl bg-brand-600 px-4 text-sm font-semibold text-white hover:bg-brand-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600';
-
-function formatTime(iso: string) {
-  return new Date(iso).toLocaleString('en-IN', {
-    day: 'numeric',
-    month: 'short',
-    hour: 'numeric',
-    minute: '2-digit',
-  });
-}
 
 /** What happened, in the buyer's words, once the API has applied the result. */
 function Outcome({ applied, expiresAt }: { applied: AppliedPayment; expiresAt: string | null }) {
@@ -31,9 +29,7 @@ function Outcome({ applied, expiresAt }: { applied: AppliedPayment; expiresAt: s
             The money is held in escrow. The seller is paid only after you meet and give them your
             handover code.
           </p>
-          <Link to={`/orders/${orderId}`} className={linkClass}>
-            Go to the order
-          </Link>
+          <ButtonLink to={`/orders/${orderId}`}>Go to the order</ButtonLink>
         </div>
       );
     case 'refunded':
@@ -45,9 +41,7 @@ function Outcome({ applied, expiresAt }: { applied: AppliedPayment; expiresAt: s
             This order could no longer take a payment (it expired, was cancelled or was already
             paid), so the money was sent straight back.
           </p>
-          <Link to="/orders" className={linkClass}>
-            Back to my orders
-          </Link>
+          <ButtonLink to="/orders">Back to my orders</ButtonLink>
         </div>
       );
     default:
@@ -56,11 +50,9 @@ function Outcome({ applied, expiresAt }: { applied: AppliedPayment; expiresAt: s
           <h2 className="text-lg font-semibold text-rose-800">Payment failed</h2>
           <p className="text-sm text-slate-700">
             Nothing was charged. The item stays reserved for you
-            {expiresAt ? ` until ${formatTime(expiresAt)}` : ''}, so you can try again.
+            {expiresAt ? ` until ${formatDateTime(expiresAt)}` : ''}, so you can try again.
           </p>
-          <Link to="/orders" className={linkClass}>
-            Try again from my orders
-          </Link>
+          <ButtonLink to="/orders">Try again from my orders</ButtonLink>
         </div>
       );
   }
@@ -91,16 +83,20 @@ export function MockCheckoutPage() {
     onSettled: () => queryClient.invalidateQueries({ queryKey: ['orders'] }),
   });
 
-  if (checkout.isPending) return <Loading label="Opening checkout…" />;
+  useDocumentTitle('Checkout');
+
+  if (checkout.isPending) {
+    return (
+      <Page width="narrow">
+        <PanelsSkeleton label="Opening checkout…" count={1} />
+      </Page>
+    );
+  }
   if (checkout.isError) {
     return (
       <EmptyState
         title="Checkout not found"
-        action={
-          <Link to="/orders" className={linkClass}>
-            Back to my orders
-          </Link>
-        }
+        action={<ButtonLink to="/orders">Back to my orders</ButtonLink>}
       >
         This payment does not exist or is not yours.
       </EmptyState>
@@ -111,7 +107,7 @@ export function MockCheckoutPage() {
   const finished = p.status !== 'created' && p.status !== 'failed';
 
   return (
-    <div className="mx-auto max-w-md space-y-4">
+    <Page width="narrow">
       <p
         role="note"
         className="rounded-xl border-2 border-dashed border-amber-400 bg-amber-50 px-4 py-3 text-center text-sm font-bold tracking-wide text-amber-900"
@@ -134,9 +130,7 @@ export function MockCheckoutPage() {
           ) : finished ? (
             <p className="text-sm text-slate-700" role="status">
               This payment has already been completed.{' '}
-              <Link to="/orders" className="font-semibold text-brand-700 underline">
-                Back to my orders
-              </Link>
+              <TextLink to="/orders">Back to my orders</TextLink>
             </p>
           ) : (
             <div className="flex flex-col gap-2 sm:flex-row">
@@ -158,7 +152,7 @@ export function MockCheckoutPage() {
             </div>
           )}
         </div>
-        <div className="mt-4">
+        <div className="mt-4 empty:hidden">
           <FormError>
             {complete.error
               ? paymentErrorMessage(complete.error instanceof ApiError ? complete.error.code : '')
@@ -166,6 +160,6 @@ export function MockCheckoutPage() {
           </FormError>
         </div>
       </Card>
-    </div>
+    </Page>
   );
 }

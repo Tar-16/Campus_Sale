@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import { type RequestHandler, Router } from 'express';
 import multer from 'multer';
 import type { Config } from '../config.js';
 import type { Db } from '../db.js';
@@ -27,7 +27,7 @@ export function listingsRouter(deps: { config: Config; db: Db; storage: StorageP
   // cloud build would still be writing local temp files.
   const upload = multer({
     storage: multer.memoryStorage(),
-    limits: { fileSize: config.uploads.maxBytes, files: MAX_IMAGES_PER_LISTING },
+    limits: { fileSize: config.uploads.maxBytes, files: MAX_IMAGES_PER_LISTING, fields: 0 },
   });
 
   // Every listings route needs a session: this is a campus marketplace, and
@@ -210,16 +210,25 @@ export function listingsRouter(deps: { config: Config; db: Db; storage: StorageP
 
   // --- Images ----------------------------------------------------------------
 
+  // Runs before multer, so a stranger cannot make the API buffer 25 MB of images
+  // just to be told the listing is not theirs.
+  const canAddImages: RequestHandler = async (req, _res, next) => {
+    const id = uuidParam.parse(req.params.id);
+    requireEditable(await loadOwned(id, req.auth!.userId));
+    next();
+  };
+
   router.post(
     '/listings/:id/images',
+    canAddImages,
     upload.array('images', MAX_IMAGES_PER_LISTING),
     async (req, res) => {
       const id = uuidParam.parse(req.params.id);
       const files = (req.files ?? []) as Express.Multer.File[];
       if (files.length === 0) throw badRequest('no_images_uploaded');
 
-      const existing = await loadOwned(id, req.auth!.userId);
-      requireEditable(existing);
+      // Checked again: an order may have reserved it while the upload ran.
+      requireEditable(await loadOwned(id, req.auth!.userId));
 
       // Validated before anything is written, so a rejected batch leaves no
       // orphaned objects in storage.

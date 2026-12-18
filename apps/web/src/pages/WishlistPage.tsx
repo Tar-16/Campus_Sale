@@ -1,7 +1,17 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { CoverImage } from '../components/ListingCard';
-import { Badge, Button, EmptyState, Loading } from '../components/ui';
+import { RowsSkeleton } from '../components/skeletons';
+import {
+  Badge,
+  Button,
+  ButtonLink,
+  Card,
+  EmptyState,
+  ErrorState,
+  Page,
+  PageHeader,
+} from '../components/ui';
 import { useAuth } from '../lib/auth';
 import { CONDITION_LABELS, STATUS_LABELS, formatPrice, type Listing } from '../lib/listings';
 
@@ -15,44 +25,39 @@ export function WishlistPage() {
   const remove = useMutation({
     mutationFn: (listingId: string) => api.removeFromWishlist(listingId),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['wishlist'] }),
+    meta: { errorToast: 'Could not remove that item. Try again.' },
   });
 
-  if (wishlist.isPending) return <Loading label="Loading your saved items…" />;
-  if (wishlist.isError) {
+  if (!wishlist.data) {
     return (
-      <EmptyState
-        title="Could not load your wishlist"
-        action={<Button onClick={() => void wishlist.refetch()}>Try again</Button>}
-      >
-        Something went wrong talking to the server.
-      </EmptyState>
+      <Page>
+        <PageHeader title="Saved" />
+        {wishlist.isError ? (
+          <ErrorState title="Could not load your wishlist" onRetry={wishlist.refetch} />
+        ) : (
+          <RowsSkeleton label="Loading your saved items…" />
+        )}
+      </Page>
     );
   }
 
   const items = wishlist.data.items;
 
   return (
-    <div className="space-y-5">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight text-slate-900">Saved</h1>
-        <p className="mt-1 text-sm text-slate-600">
-          {items.length === 0
-            ? 'Nothing saved yet.'
-            : `${items.length} listing${items.length === 1 ? '' : 's'} you are keeping an eye on.`}
-        </p>
-      </div>
+    <Page>
+      <PageHeader
+        title="Saved"
+        description={
+          items.length === 0
+            ? undefined
+            : `${items.length} listing${items.length === 1 ? '' : 's'} you are keeping an eye on.`
+        }
+      />
 
       {items.length === 0 ? (
         <EmptyState
           title="Nothing saved yet"
-          action={
-            <Link
-              to="/"
-              className="inline-flex min-h-11 items-center rounded-xl bg-brand-600 px-4 text-sm font-semibold text-white"
-            >
-              Browse listings
-            </Link>
-          }
+          action={<ButtonLink to="/">Browse listings</ButtonLink>}
         >
           Tap “Save for later” on anything you might come back to.
         </EmptyState>
@@ -69,7 +74,7 @@ export function WishlistPage() {
           ))}
         </ul>
       )}
-    </div>
+    </Page>
   );
 }
 
@@ -83,10 +88,12 @@ function SavedRow({
   onRemove: () => void;
 }) {
   return (
-    <div className="flex gap-4 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm">
+    <Card padding="sm" className="flex gap-4">
       <Link
         to={`/listings/${listing.id}`}
-        className="size-20 shrink-0 overflow-hidden rounded-xl bg-slate-100 sm:size-24"
+        className="size-20 shrink-0 overflow-hidden rounded-xl bg-slate-100"
+        aria-hidden="true"
+        tabIndex={-1}
       >
         <CoverImage
           url={listing.images[0]?.url ?? null}
@@ -120,16 +127,11 @@ function SavedRow({
         </div>
 
         <div className="mt-auto">
-          <Button
-            variant="ghost"
-            className="min-h-9 px-3 text-xs"
-            disabled={busy}
-            onClick={onRemove}
-          >
+          <Button variant="secondary" size="sm" disabled={busy} onClick={onRemove}>
             Remove
           </Button>
         </div>
       </div>
-    </div>
+    </Card>
   );
 }

@@ -1,11 +1,22 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router';
+import { useNavigate, useParams } from 'react-router';
 import { BuyPanel } from '../components/BuyPanel';
 import { CoverImage } from '../components/ListingCard';
 import { ReportForm } from '../components/ReportForm';
 import { RatingBadge } from '../components/Reviews';
-import { Badge, Button, Card, EmptyState, Loading } from '../components/ui';
+import { ListingDetailSkeleton } from '../components/skeletons';
+import {
+  Badge,
+  Button,
+  ButtonLink,
+  Card,
+  EmptyState,
+  ErrorState,
+  Page,
+  TextLink,
+  useDocumentTitle,
+} from '../components/ui';
 import { ApiError } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import {
@@ -34,6 +45,7 @@ export function ListingDetailPage() {
   const toggleSaved = useMutation({
     mutationFn: () => (saved ? api.removeFromWishlist(id) : api.addToWishlist(id)),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['wishlist'] }),
+    meta: { errorToast: 'Could not update your saved items. Try again.' },
   });
 
   const navigate = useNavigate();
@@ -42,24 +54,20 @@ export function ListingDetailPage() {
     onSuccess: ({ conversation }) => void navigate(`/messages/${conversation.id}`),
   });
 
-  if (listing.isPending) return <Loading label="Loading listing…" />;
+  useDocumentTitle(listing.data?.listing.title ?? 'Listing');
+
+  if (listing.isPending) return <ListingDetailSkeleton label="Loading listing…" />;
   if (listing.isError) {
-    const missing = listing.error instanceof ApiError && listing.error.status === 404;
+    const missing = listing.error instanceof ApiError && [400, 404].includes(listing.error.status);
+    if (!missing) {
+      return <ErrorState title="Could not load this listing" onRetry={listing.refetch} />;
+    }
     return (
       <EmptyState
-        title={missing ? 'That listing is gone' : 'Could not load this listing'}
-        action={
-          <Link
-            to="/"
-            className="inline-flex min-h-11 items-center rounded-xl bg-brand-600 px-4 text-sm font-semibold text-white"
-          >
-            Back to browse
-          </Link>
-        }
+        title="That listing is gone"
+        action={<ButtonLink to="/">Back to browse</ButtonLink>}
       >
-        {missing
-          ? 'It may have been withdrawn by the seller.'
-          : 'Something went wrong talking to the server.'}
+        It may have been withdrawn by the seller.
       </EmptyState>
     );
   }
@@ -70,10 +78,10 @@ export function ListingDetailPage() {
   const cover = images[Math.min(active, Math.max(0, images.length - 1))] ?? null;
 
   return (
-    <div className="space-y-5">
-      <Link to="/" className="inline-block text-sm font-semibold text-brand-700 hover:underline">
-        ← Back to browse
-      </Link>
+    <Page>
+      <TextLink to="/" className="inline-block text-sm">
+        ← Browse
+      </TextLink>
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
         <div className="space-y-3">
@@ -130,12 +138,7 @@ export function ListingDetailPage() {
           <dl className="grid grid-cols-1 gap-y-2 text-sm sm:grid-cols-[auto_1fr] sm:gap-x-4">
             <dt className="font-medium text-slate-500">Seller</dt>
             <dd className="text-slate-900">
-              <Link
-                to={`/users/${item.seller.id}`}
-                className="font-medium text-brand-700 hover:underline"
-              >
-                {item.seller.name}
-              </Link>
+              <TextLink to={`/users/${item.seller.id}`}>{item.seller.name}</TextLink>
               {isOwner ? ' (you)' : ''} <RatingBadge rating={item.seller.rating} />
             </dd>
             <dt className="font-medium text-slate-500">Meet at</dt>
@@ -151,21 +154,13 @@ export function ListingDetailPage() {
           </dl>
 
           {isOwner ? (
-            <Card className="!p-4">
+            <Card padding="sm">
               <p className="text-sm text-slate-600">This is your listing.</p>
               <div className="mt-3 flex flex-wrap gap-2">
-                <Link
-                  to={`/listings/${item.id}/edit`}
-                  className="inline-flex min-h-11 items-center rounded-xl bg-brand-600 px-4 text-sm font-semibold text-white hover:bg-brand-700"
-                >
-                  Edit listing
-                </Link>
-                <Link
-                  to="/my-listings"
-                  className="inline-flex min-h-11 items-center rounded-xl border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50"
-                >
+                <ButtonLink to={`/listings/${item.id}/edit`}>Edit listing</ButtonLink>
+                <ButtonLink to="/my-listings" variant="secondary">
                   My listings
-                </Link>
+                </ButtonLink>
               </div>
             </Card>
           ) : (
@@ -173,7 +168,7 @@ export function ListingDetailPage() {
               <BuyPanel listing={item} />
               <div className="flex flex-wrap gap-2">
                 <Button
-                  variant={saved ? 'secondary' : 'primary'}
+                  variant="secondary"
                   disabled={toggleSaved.isPending || wishlist.isPending}
                   aria-pressed={saved}
                   onClick={() => toggleSaved.mutate()}
@@ -198,6 +193,6 @@ export function ListingDetailPage() {
           )}
         </div>
       </div>
-    </div>
+    </Page>
   );
 }

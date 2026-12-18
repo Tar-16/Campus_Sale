@@ -7,3 +7,7 @@ apps/api/src/generated
 # Uploaded listing images (UPLOAD_DIR). A pattern with a slash is anchored to
 # this file's directory, so the leading ** is what makes it match apps/api/var.
 **/var/uploads/
+# Playwright: its own build, uploads, traces and report.
+apps/e2e/.build
+apps/e2e/test-results
+apps/e2e/playwright-report

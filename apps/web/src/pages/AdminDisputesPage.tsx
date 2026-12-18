@@ -1,6 +1,17 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Button, EmptyState, FormError, Loading, TextArea } from '../components/ui';
+import { PanelsSkeleton } from '../components/skeletons';
+import {
+  Button,
+  Card,
+  EmptyState,
+  ErrorState,
+  FormError,
+  Page,
+  PageHeader,
+  SectionTitle,
+  TextArea,
+} from '../components/ui';
 import { ApiError } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { formatPrice } from '../lib/listings';
@@ -27,43 +38,46 @@ function DisputeCard({ dispute }: { dispute: Dispute }) {
   };
 
   return (
-    <li className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-      <div>
-        <h2 className="text-base font-semibold text-slate-900">{order.listing.title}</h2>
-        <p className="text-sm text-slate-600">
-          {formatPrice(order.amountPaise)} · Buyer: {order.buyer.name} · Seller: {order.seller.name}
-        </p>
-      </div>
-      <blockquote className="rounded-xl bg-slate-50 px-3.5 py-2.5 text-sm text-slate-800">
-        {dispute.reason ?? 'No reason given.'}
-      </blockquote>
-      <TextArea
-        label="Decision note"
-        hint="Recorded in the order's audit log with your decision."
-        rows={2}
-        value={note}
-        onChange={(e) => setNote(e.target.value)}
-      />
-      <div className="flex flex-wrap gap-2">
-        <Button
-          variant="danger"
-          disabled={note.trim().length < 3 || resolve.isPending}
-          onClick={() => decide('refund')}
-        >
-          Refund buyer
-        </Button>
-        <Button
-          disabled={note.trim().length < 3 || resolve.isPending}
-          onClick={() => decide('release')}
-        >
-          Release to seller
-        </Button>
-      </div>
-      <FormError>
-        {resolve.error
-          ? orderErrorMessage(resolve.error instanceof ApiError ? resolve.error.code : '')
-          : null}
-      </FormError>
+    <li>
+      <Card className="space-y-3">
+        <div>
+          <SectionTitle>{order.listing.title}</SectionTitle>
+          <p className="text-sm text-slate-600">
+            {formatPrice(order.amountPaise)} · Buyer: {order.buyer.name} · Seller:{' '}
+            {order.seller.name}
+          </p>
+        </div>
+        <blockquote className="rounded-xl bg-slate-50 px-3.5 py-2.5 text-sm text-slate-800">
+          {dispute.reason ?? 'No reason given.'}
+        </blockquote>
+        <TextArea
+          label="Decision note"
+          hint="Recorded in the order's audit log with your decision."
+          rows={2}
+          value={note}
+          onChange={(e) => setNote(e.target.value)}
+        />
+        <div className="flex flex-wrap gap-2">
+          <Button
+            variant="danger"
+            disabled={note.trim().length < 3 || resolve.isPending}
+            onClick={() => decide('refund')}
+          >
+            Refund buyer
+          </Button>
+          <Button
+            disabled={note.trim().length < 3 || resolve.isPending}
+            onClick={() => decide('release')}
+          >
+            Release to seller
+          </Button>
+        </div>
+        <FormError>
+          {resolve.error
+            ? orderErrorMessage(resolve.error instanceof ApiError ? resolve.error.code : '')
+            : null}
+        </FormError>
+      </Card>
     </li>
   );
 }
@@ -83,14 +97,15 @@ export function AdminDisputesPage() {
   }
 
   return (
-    <div className="space-y-5">
-      <h1 className="text-2xl font-bold tracking-tight text-slate-900">Open disputes</h1>
+    <Page>
+      <PageHeader
+        title="Open disputes"
+        description="Oldest first. The money stays held until you decide."
+      />
       {disputes.isPending ? (
-        <Loading label="Loading disputes…" />
+        <PanelsSkeleton label="Loading disputes…" />
       ) : disputes.isError ? (
-        <EmptyState title="Could not load disputes">
-          Something went wrong talking to the server.
-        </EmptyState>
+        <ErrorState title="Could not load disputes" onRetry={disputes.refetch} />
       ) : disputes.data.items.length === 0 ? (
         <EmptyState title="No open disputes">Nothing needs a decision right now.</EmptyState>
       ) : (
@@ -100,6 +115,6 @@ export function AdminDisputesPage() {
           ))}
         </ul>
       )}
-    </div>
+    </Page>
   );
 }

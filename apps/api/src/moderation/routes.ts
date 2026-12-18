@@ -5,6 +5,7 @@ import type { Config } from '../config.js';
 import type { Db } from '../db.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { conflict, forbidden, notFound } from '../lib/httpError.js';
+import { text } from '../lib/text.js';
 import type { ModerationService } from './service.js';
 
 const uuidParam = z.uuid();
@@ -13,9 +14,9 @@ const reportBody = z.object({
   targetType: z.enum(['LISTING', 'USER']),
   targetId: z.uuid(),
   reason: z.enum(REASONS),
-  details: z.string().trim().max(1000).default(''),
+  details: text(0, 1000).default(''),
 });
-const reasonBody = z.object({ reason: z.string().trim().min(3).max(500) });
+const reasonBody = z.object({ reason: text(3, 500) });
 const reportsQuery = z.object({
   status: z.enum(['OPEN', 'RESOLVED', 'DISMISSED']).default('OPEN'),
 });

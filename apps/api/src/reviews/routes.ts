@@ -5,6 +5,7 @@ import type { Config } from '../config.js';
 import type { Db } from '../db.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { conflict, notFound } from '../lib/httpError.js';
+import { text } from '../lib/text.js';
 import { toPublicListing } from '../listings/serialize.js';
 import type { StorageProvider } from '../storage/provider.js';
 import { sellerRating } from './ratings.js';
@@ -12,7 +13,7 @@ import { sellerRating } from './ratings.js';
 const uuidParam = z.uuid();
 const reviewBody = z.object({
   rating: z.number().int().min(1).max(5),
-  text: z.string().trim().max(1000).default(''),
+  text: text(0, 1000).default(''),
 });
 
 const reviewInclude = {

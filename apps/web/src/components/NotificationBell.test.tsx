@@ -63,6 +63,6 @@ describe('NotificationBell', () => {
     const u = userEvent.setup();
     renderPage(<NotificationBell />, { api });
     await u.click(await screen.findByRole('button', { name: 'Notifications' }));
-    expect(await screen.findByText('Nothing yet.')).toBeTruthy();
+    expect(await screen.findByText(/Nothing yet/)).toBeTruthy();
   });
 });

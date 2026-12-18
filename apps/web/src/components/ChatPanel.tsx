@@ -124,11 +124,23 @@ export function ChatPanel({ conversation }: { conversation: Conversation }) {
           </div>
         ) : null}
         {history.isPending ? (
-          <p role="status" className="py-6 text-center text-sm text-slate-500">
-            Loading messages…
-          </p>
+          <div role="status" className="space-y-2">
+            <span className="sr-only">Loading messages…</span>
+            {['w-1/2', 'ml-auto w-2/5', 'w-3/5'].map((shape) => (
+              <div
+                key={shape}
+                aria-hidden="true"
+                className={`h-11 animate-pulse rounded-2xl bg-slate-200 ${shape}`}
+              />
+            ))}
+          </div>
         ) : history.isError ? (
-          <p className="py-6 text-center text-sm text-rose-700">Could not load messages.</p>
+          <div className="space-y-2 py-6 text-center text-sm text-rose-700">
+            <p>Could not load messages.</p>
+            <Button variant="secondary" size="sm" onClick={() => void history.refetch()}>
+              Try again
+            </Button>
+          </div>
         ) : messages.length === 0 ? (
           <p className="py-6 text-center text-sm text-slate-500">
             No messages yet. Say hello to {conversation.otherParty.name}.
@@ -146,9 +158,7 @@ export function ChatPanel({ conversation }: { conversation: Conversation }) {
                   >
                     <span className="sr-only">{mine ? 'You' : conversation.otherParty.name}: </span>
                     <p className="break-words whitespace-pre-line">{m.body}</p>
-                    <p
-                      className={`mt-0.5 text-[11px] ${mine ? 'text-white/75' : 'text-slate-500'}`}
-                    >
+                    <p className={`mt-0.5 text-[11px] ${mine ? 'text-white' : 'text-slate-600'}`}>
                       {formatMessageTime(m.createdAt)}
                     </p>
                   </div>

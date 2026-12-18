@@ -19,6 +19,7 @@ const idempotencyKey = z
   .min(8)
   .max(200)
   .regex(/^[\w.:-]+$/);
+const providerPaymentIdParam = z.string().regex(/^[\w-]{1,100}$/);
 const checkoutResultBody = z.object({ result: z.unknown() });
 const completeBody = z.object({ outcome: z.enum(['success', 'failure']) });
 
@@ -103,7 +104,7 @@ export function mockGatewayRouter(deps: { config: Config; db: Db; gateway: MockG
   const auth = requireAuth(config, db);
 
   async function load(req: Request) {
-    const providerPaymentId = z.string().min(1).max(100).parse(req.params.providerPaymentId);
+    const providerPaymentId = providerPaymentIdParam.parse(req.params.providerPaymentId);
     const payment = await db.payment.findUnique({
       where: { provider_providerPaymentId: { provider: 'mock', providerPaymentId } },
       include: { order: { include: { listing: { select: { title: true } } } } },

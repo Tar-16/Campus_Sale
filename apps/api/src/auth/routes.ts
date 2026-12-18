@@ -1,7 +1,8 @@
-import { type CookieOptions, type Response, Router } from 'express';
+import { type CookieOptions, type Request, type Response, Router } from 'express';
 import { z } from 'zod';
 import type { Config } from '../config.js';
 import type { Db } from '../db.js';
+import { text } from '../lib/text.js';
 import { AuthError } from './errors.js';
 import { requireAuth } from './middleware.js';
 import type { OtpService } from './otpService.js';
@@ -13,7 +14,7 @@ const requestOtpBody = z.object({ email });
 const verifyOtpBody = z.object({
   email,
   code: z.string().regex(/^\d{6}$/, 'code must be 6 digits'),
-  name: z.string().trim().min(1).max(100).optional(),
+  name: text(1, 100).optional(),
 });
 
 export function authRouter(deps: {
@@ -37,6 +38,11 @@ export function authRouter(deps: {
       ...cookieOptions,
       maxAge: config.refresh.ttlDays * 86_400_000,
     });
+  // cookie-parser turns a `j:{...}` cookie into an object, so the type is checked.
+  const readRefreshCookie = (req: Request): string | undefined => {
+    const raw: unknown = req.cookies?.[config.cookie.name];
+    return typeof raw === 'string' && raw.length > 0 ? raw : undefined;
+  };
   const clearRefreshCookie = (res: Response) => res.clearCookie(config.cookie.name, cookieOptions);
   const publicUser = (u: { id: string; email: string; name: string; role: string }) => ({
     id: u.id,
@@ -60,7 +66,7 @@ export function authRouter(deps: {
   });
 
   router.post('/refresh', async (req, res) => {
-    const raw = req.cookies?.[config.cookie.name] as string | undefined;
+    const raw = readRefreshCookie(req);
     if (!raw) throw new AuthError('refresh_invalid', 401);
     try {
       const result = await sessions.rotate(raw);
@@ -73,7 +79,7 @@ export function authRouter(deps: {
   });
 
   router.post('/logout', async (req, res) => {
-    const raw = req.cookies?.[config.cookie.name] as string | undefined;
+    const raw = readRefreshCookie(req);
     if (raw) await sessions.revoke(raw);
     clearRefreshCookie(res);
     res.status(204).end();

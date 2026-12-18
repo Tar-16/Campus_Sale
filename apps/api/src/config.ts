@@ -1,3 +1,4 @@
+import { isIP } from 'node:net';
 import { z } from 'zod';
 
 // All configuration comes from environment variables and is validated ONCE at
@@ -10,6 +11,47 @@ const csv = (v: string) =>
     .map((s) => s.trim().toLowerCase().replace(/^@/, ''))
     .filter(Boolean);
 
+/**
+ * Express's "trust proxy" from an env string: how many proxies sit in front of
+ * the API (a number), or which addresses they have (IPs, CIDR ranges, or the
+ * names loopback, linklocal, uniquelocal). 0 or empty trusts nobody.
+ *
+ * "true" is refused on purpose: it believes whatever X-Forwarded-For the client
+ * sent, so anyone could dodge the per-IP rate limit by inventing addresses.
+ */
+function parseTrustProxy(raw: string, ctx: z.RefinementCtx): false | number | string[] {
+  const value = raw.trim().toLowerCase();
+  if (value === '' || value === '0' || value === 'false') return false;
+  if (/^\d{1,2}$/.test(value)) return Number(value);
+  const entries = csv(value);
+  const ok = entries.every((e) => {
+    if (['loopback', 'linklocal', 'uniquelocal'].includes(e)) return true;
+    const [address = '', prefix, ...rest] = e.split('/');
+    const version = isIP(address);
+    if (version === 0 || rest.length > 0) return false;
+    return (
+      prefix === undefined ||
+      (/^\d{1,3}$/.test(prefix) && Number(prefix) <= (version === 4 ? 32 : 128))
+    );
+  });
+  if (ok && entries.length > 0) return entries;
+  ctx.addIssue({
+    code: 'custom',
+    message: 'TRUST_PROXY must be a number of proxies, or a list of proxy IPs/CIDR ranges',
+  });
+  return z.NEVER;
+}
+
+/** A secret of at least `min` characters that is not .env.example's placeholder. */
+const secret = (name: string, min: number) =>
+  z
+    .string()
+    .min(min, `${name} must be at least ${min} characters`)
+    .refine(
+      (s) => !s.startsWith('REPLACE_WITH'),
+      `${name} is still the placeholder from .env.example`,
+    );
+
 const schema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   API_PORT: z.coerce.number().int().positive().default(4000),
@@ -18,6 +60,8 @@ const schema = z.object({
 
   // Browser origin allowed to call the API with cookies (CORS + credentials).
   WEB_ORIGIN: z.string().url().default('http://localhost:5173'),
+  // Reverse proxies in front of the API (see parseTrustProxy). None by default.
+  TRUST_PROXY: z.string().default('0').transform(parseTrustProxy),
   // The API's own public base URL. Image URLs are absolute because the web app
   // is served from a different origin, so a relative /uploads path would resolve
   // against the web app and 404.
@@ -34,10 +78,10 @@ const schema = z.object({
   OTP_RESEND_COOLDOWN_SECONDS: z.coerce.number().int().nonnegative().default(60),
 
   // Signs access tokens (JWT, HS256).
-  JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 characters'),
+  JWT_SECRET: secret('JWT_SECRET', 32),
   // Keys the HMAC used to hash OTP codes and refresh tokens before storage.
   // Separate from JWT_SECRET so each secret has one purpose.
-  AUTH_HASH_SECRET: z.string().min(32, 'AUTH_HASH_SECRET must be at least 32 characters'),
+  AUTH_HASH_SECRET: secret('AUTH_HASH_SECRET', 32),
   ACCESS_TOKEN_TTL_MINUTES: z.coerce.number().int().positive().default(15),
   REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().positive().default(7),
   // How long a just-rotated refresh token may be presented again and still get
@@ -54,7 +98,7 @@ const schema = z.object({
   PAYMENT_PROVIDER: z.enum(['mock', 'razorpay']).default('mock'),
   // Signs the mock provider's webhook payloads, so the webhook endpoint verifies
   // signatures in development exactly as it will in production.
-  MOCK_WEBHOOK_SECRET: z.string().min(16, 'MOCK_WEBHOOK_SECRET must be at least 16 characters'),
+  MOCK_WEBHOOK_SECRET: secret('MOCK_WEBHOOK_SECRET', 16),
   // The mock provider sends each webhook twice, the second time after this many
   // seconds, to behave like a provider retrying a delivery. 0 sends it once.
   MOCK_WEBHOOK_RETRY_SECONDS: z.coerce.number().int().nonnegative().default(5),
@@ -109,6 +153,8 @@ export interface Config {
   databaseUrl: string;
   redisUrl: string;
   webOrigin: string;
+  /** Passed to Express as `trust proxy`: false, a hop count, or proxy addresses. */
+  trustProxy: false | number | string[];
   apiPublicUrl: string;
   allowedEmailDomains: string[];
   otp: { ttlMinutes: number; maxAttempts: number; resendCooldownSeconds: number };
@@ -163,7 +209,10 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     port: e.API_PORT,
     databaseUrl: e.DATABASE_URL,
     redisUrl: e.REDIS_URL,
-    webOrigin: e.WEB_ORIGIN,
+    // Just the origin: browsers send it without a path, so a trailing slash in
+    // the env would otherwise fail every CORS check.
+    webOrigin: new URL(e.WEB_ORIGIN).origin,
+    trustProxy: e.TRUST_PROXY,
     apiPublicUrl: e.API_PUBLIC_URL.replace(/\/+$/, ''),
     allowedEmailDomains: e.ALLOWED_EMAIL_DOMAINS,
     otp: {

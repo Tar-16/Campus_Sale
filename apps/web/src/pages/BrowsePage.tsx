@@ -1,8 +1,18 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useMemo, useState, type FormEvent } from 'react';
-import { Link, useSearchParams } from 'react-router';
+import { useSearchParams } from 'react-router';
 import { ListingCard } from '../components/ListingCard';
-import { Button, EmptyState, Loading, Select } from '../components/ui';
+import { ListingGridSkeleton } from '../components/skeletons';
+import {
+  Button,
+  ButtonLink,
+  EmptyState,
+  ErrorState,
+  Field,
+  Page,
+  PageHeader,
+  Select,
+} from '../components/ui';
 import { useAuth } from '../lib/auth';
 import {
   CONDITION_LABELS,
@@ -98,19 +108,12 @@ export function BrowsePage() {
   );
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">Browse</h1>
-          <p className="mt-1 text-sm text-slate-600">Things your classmates are selling.</p>
-        </div>
-        <Link
-          to="/listings/new"
-          className="inline-flex min-h-11 items-center justify-center rounded-xl bg-brand-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-brand-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600"
-        >
-          Sell something
-        </Link>
-      </div>
+    <Page>
+      <PageHeader
+        title="Browse"
+        description="Things your classmates are selling."
+        action={<ButtonLink to="/listings/new">Sell something</ButtonLink>}
+      />
 
       <form onSubmit={submitSearch} className="space-y-3" role="search">
         <div className="flex gap-2">
@@ -149,36 +152,34 @@ export function BrowsePage() {
                 </option>
               ))}
           </Select>
-          <div>
-            <label htmlFor="min-price" className="mb-1.5 block text-sm font-medium text-slate-700">
-              Min price (₹)
-            </label>
-            <input
-              id="min-price"
-              type="number"
-              min={0}
-              inputMode="numeric"
-              placeholder="0"
-              defaultValue={minRupees}
-              onBlur={(e) => update({ min: e.target.value || null })}
-              className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-base text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600"
-            />
-          </div>
-          <div>
-            <label htmlFor="max-price" className="mb-1.5 block text-sm font-medium text-slate-700">
-              Max price (₹)
-            </label>
-            <input
-              id="max-price"
-              type="number"
-              min={0}
-              inputMode="numeric"
-              placeholder="Any"
-              defaultValue={maxRupees}
-              onBlur={(e) => update({ max: e.target.value || null })}
-              className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-base text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600"
-            />
-          </div>
+          <Field
+            // Remounts when the filter changes from outside ("Clear filters").
+            key={`min-${minRupees}`}
+            label="Min price (₹)"
+            type="number"
+            min={0}
+            inputMode="numeric"
+            placeholder="0"
+            defaultValue={minRupees}
+            onBlur={(e) => update({ min: e.target.value || null })}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') e.currentTarget.blur();
+            }}
+          />
+          <Field
+            // Remounts when the filter changes from outside ("Clear filters").
+            key={`max-${maxRupees}`}
+            label="Max price (₹)"
+            type="number"
+            min={0}
+            inputMode="numeric"
+            placeholder="Any"
+            defaultValue={maxRupees}
+            onBlur={(e) => update({ max: e.target.value || null })}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') e.currentTarget.blur();
+            }}
+          />
         </div>
 
         <fieldset className="flex flex-wrap items-center gap-x-4 gap-y-2">
@@ -218,34 +219,30 @@ export function BrowsePage() {
       </form>
 
       {listings.isPending ? (
-        <Loading label="Searching…" />
+        <ListingGridSkeleton label="Searching…" />
       ) : listings.isError ? (
-        <EmptyState title="Could not load listings">
-          Something went wrong talking to the server.
-          <span className="mt-3 block">
-            <Button onClick={() => void listings.refetch()}>Try again</Button>
-          </span>
-        </EmptyState>
+        <ErrorState title="Could not load listings" onRetry={listings.refetch} />
       ) : items.length === 0 ? (
         <EmptyState
-          title={q ? `Nothing matches “${q}”` : 'Nothing listed yet'}
+          title={
+            q
+              ? `Nothing matches “${q}”`
+              : filtersApplied
+                ? 'Nothing matches these filters'
+                : 'Nothing listed yet'
+          }
           action={
             filtersApplied ? (
               <Button variant="secondary" onClick={() => setParams({})}>
                 Clear filters
               </Button>
             ) : (
-              <Link
-                to="/listings/new"
-                className="inline-flex min-h-11 items-center rounded-xl bg-brand-600 px-4 text-sm font-semibold text-white"
-              >
-                Be the first to list something
-              </Link>
+              <ButtonLink to="/listings/new">Be the first to list something</ButtonLink>
             )
           }
         >
-          {q
-            ? 'Try a shorter query, or drop a filter or two.'
+          {filtersApplied
+            ? 'Try a shorter search, or drop a filter or two.'
             : 'When your classmates post things for sale, they appear here.'}
         </EmptyState>
       ) : (
@@ -274,6 +271,6 @@ export function BrowsePage() {
           ) : null}
         </>
       )}
-    </div>
+    </Page>
   );
 }

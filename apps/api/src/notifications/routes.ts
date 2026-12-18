@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { requireAuth } from '../auth/middleware.js';
 import type { Config } from '../config.js';
 import type { Db } from '../db.js';
-import { badRequest } from '../lib/httpError.js';
+import { decodeCursor, encodeCursor } from '../lib/cursor.js';
 import { serializeNotification } from './serialize.js';
 
 const listQuery = z.object({
@@ -11,24 +11,6 @@ const listQuery = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(20),
 });
 const uuidParam = z.uuid();
-
-const encodeCursor = (t: Date, id: string) =>
-  Buffer.from(JSON.stringify({ t: t.toISOString(), id })).toString('base64url');
-
-function decodeCursor(raw: string): { t: Date; id: string } {
-  try {
-    const c = JSON.parse(Buffer.from(raw, 'base64url').toString('utf8')) as {
-      t?: unknown;
-      id?: unknown;
-    };
-    if (typeof c.t !== 'string' || typeof c.id !== 'string') throw new Error();
-    const t = new Date(c.t);
-    if (Number.isNaN(t.getTime())) throw new Error();
-    return { t, id: c.id };
-  } catch {
-    throw badRequest('invalid_cursor');
-  }
-}
 
 /**
  * The bell's REST side. Everything the socket pushes is also here, so a user

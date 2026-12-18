@@ -18,7 +18,9 @@
     "db:generate": "npm run db:generate -w @campus-sale/api",
     "db:migrate": "npm run db:migrate -w @campus-sale/api",
     "db:seed": "npm run db:seed -w @campus-sale/api",
-    "make-admin": "npm run make-admin -w @campus-sale/api --"
+    "make-admin": "npm run make-admin -w @campus-sale/api --",
+    "demo:reset": "npm run demo:reset -w @campus-sale/api",
+    "test:e2e": "npm run test:e2e -w @campus-sale/e2e"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

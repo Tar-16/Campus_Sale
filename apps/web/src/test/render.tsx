@@ -1,10 +1,12 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { render } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { vi } from 'vitest';
 import { ApiClient, type PublicUser } from '../lib/api';
 import { AuthProvider } from '../lib/auth';
+import { createQueryClient } from '../lib/queryClient';
+import { Toaster } from '../components/Toaster';
 import type { Category, Listing, ListingSummary } from '../lib/listings';
 
 export const testUser: PublicUser = {
@@ -91,11 +93,8 @@ export function renderPage(
   options: { api: ApiClient; path?: string; route?: string } = { api: stubApi() },
 ) {
   const { api, path = '*', route = '/' } = options;
-  // Retries off and no cache between tests: a test asserting an error state
-  // should see it immediately, not after three silent retries.
-  const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false, gcTime: 0 } },
-  });
+  // The app's own client, without a cache that outlives the test.
+  const queryClient = createQueryClient({ gcTime: 0, staleTime: 0 });
   return render(
     <QueryClientProvider client={queryClient}>
       <AuthProvider api={api}>
@@ -104,6 +103,7 @@ export function renderPage(
             <Route path={path} element={element} />
           </Routes>
         </MemoryRouter>
+        <Toaster />
       </AuthProvider>
     </QueryClientProvider>,
   );

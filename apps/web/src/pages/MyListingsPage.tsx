@@ -2,7 +2,18 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { CoverImage } from '../components/ListingCard';
-import { Badge, Button, EmptyState, FormError, Loading } from '../components/ui';
+import { RowsSkeleton } from '../components/skeletons';
+import {
+  Badge,
+  Button,
+  ButtonLink,
+  Card,
+  EmptyState,
+  ErrorState,
+  FormError,
+  Page,
+  PageHeader,
+} from '../components/ui';
 import { ApiError } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import {
@@ -40,15 +51,16 @@ export function MyListingsPage() {
     onError: (err) => setError(withdrawMessage(err)),
   });
 
-  if (listings.isPending) return <Loading label="Loading your listings…" />;
-  if (listings.isError) {
+  if (!listings.data) {
     return (
-      <EmptyState
-        title="Could not load your listings"
-        action={<Button onClick={() => void listings.refetch()}>Try again</Button>}
-      >
-        Something went wrong talking to the server.
-      </EmptyState>
+      <Page>
+        <PageHeader title="My listings" />
+        {listings.isError ? (
+          <ErrorState title="Could not load your listings" onRetry={listings.refetch} />
+        ) : (
+          <RowsSkeleton label="Loading your listings…" />
+        )}
+      </Page>
     );
   }
 
@@ -56,39 +68,25 @@ export function MyListingsPage() {
   const active = items.filter((l) => l.status === 'ACTIVE');
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">My listings</h1>
-          <p className="mt-1 text-sm text-slate-600">
-            {items.length === 0
-              ? 'Nothing listed yet.'
-              : `${active.length} on sale of ${items.length} total.`}
-          </p>
-        </div>
-        <Link
-          to="/listings/new"
-          className="inline-flex min-h-11 items-center rounded-xl bg-brand-600 px-4 text-sm font-semibold text-white hover:bg-brand-700"
-        >
-          New listing
-        </Link>
-      </div>
+    <Page>
+      <PageHeader
+        title="My listings"
+        description={
+          items.length === 0
+            ? 'Nothing listed yet.'
+            : `${active.length} on sale of ${items.length} total.`
+        }
+        action={<ButtonLink to="/listings/new">New listing</ButtonLink>}
+      />
 
       <FormError>{error}</FormError>
 
       {items.length === 0 ? (
         <EmptyState
           title="You have not listed anything"
-          action={
-            <Link
-              to="/listings/new"
-              className="inline-flex min-h-11 items-center rounded-xl bg-brand-600 px-4 text-sm font-semibold text-white"
-            >
-              List your first item
-            </Link>
-          }
+          action={<ButtonLink to="/listings/new">List your first item</ButtonLink>}
         >
-          Books, a cycle, hostel gear you are leaving behind — someone on campus wants it.
+          Books, a cycle, hostel gear you are leaving behind: someone on campus wants it.
         </EmptyState>
       ) : (
         <ul className="space-y-3">
@@ -109,7 +107,7 @@ export function MyListingsPage() {
           ))}
         </ul>
       )}
-    </div>
+    </Page>
   );
 }
 
@@ -130,10 +128,12 @@ function SellerRow({
 }) {
   const editable = listing.status === 'ACTIVE';
   return (
-    <div className="flex gap-4 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm">
+    <Card padding="sm" className="flex gap-4">
       <Link
         to={`/listings/${listing.id}`}
-        className="size-20 shrink-0 overflow-hidden rounded-xl bg-slate-100 sm:size-24"
+        className="size-20 shrink-0 overflow-hidden rounded-xl bg-slate-100"
+        aria-hidden="true"
+        tabIndex={-1}
       >
         <CoverImage
           url={listing.images[0]?.url ?? null}
@@ -168,20 +168,10 @@ function SellerRow({
         {confirming ? (
           <div className="mt-1 flex flex-wrap items-center gap-2 rounded-xl bg-rose-50 px-3 py-2">
             <p className="text-sm text-rose-900">Withdraw this listing from search?</p>
-            <Button
-              variant="danger"
-              className="min-h-9 px-3 text-xs"
-              disabled={busy}
-              onClick={onConfirmWithdraw}
-            >
+            <Button variant="danger" size="sm" disabled={busy} onClick={onConfirmWithdraw}>
               {busy ? 'Withdrawing…' : 'Yes, withdraw'}
             </Button>
-            <Button
-              variant="ghost"
-              className="min-h-9 px-3 text-xs"
-              disabled={busy}
-              onClick={onCancelWithdraw}
-            >
+            <Button variant="ghost" size="sm" disabled={busy} onClick={onCancelWithdraw}>
               Keep it
             </Button>
           </div>
@@ -189,13 +179,10 @@ function SellerRow({
           <div className="mt-auto flex flex-wrap gap-1.5">
             {editable ? (
               <>
-                <Link
-                  to={`/listings/${listing.id}/edit`}
-                  className="inline-flex min-h-9 items-center rounded-lg border border-slate-300 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-                >
+                <ButtonLink to={`/listings/${listing.id}/edit`} variant="secondary" size="sm">
                   Edit
-                </Link>
-                <Button variant="danger" className="min-h-9 px-3 text-xs" onClick={onAskWithdraw}>
+                </ButtonLink>
+                <Button variant="danger" size="sm" onClick={onAskWithdraw}>
                   Withdraw
                 </Button>
               </>
@@ -207,6 +194,6 @@ function SellerRow({
           </div>
         )}
       </div>
-    </div>
+    </Card>
   );
 }
