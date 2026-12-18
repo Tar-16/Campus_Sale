@@ -158,9 +158,7 @@ export function ChatPanel({ conversation }: { conversation: Conversation }) {
                   >
                     <span className="sr-only">{mine ? 'You' : conversation.otherParty.name}: </span>
                     <p className="break-words whitespace-pre-line">{m.body}</p>
-                    <p
-                      className={`mt-0.5 text-[11px] ${mine ? 'text-white/75' : 'text-slate-500'}`}
-                    >
+                    <p className={`mt-0.5 text-[11px] ${mine ? 'text-white' : 'text-slate-600'}`}>
                       {formatMessageTime(m.createdAt)}
                     </p>
                   </div>

@@ -92,6 +92,8 @@ function SavedRow({
       <Link
         to={`/listings/${listing.id}`}
         className="size-20 shrink-0 overflow-hidden rounded-xl bg-slate-100"
+        aria-hidden="true"
+        tabIndex={-1}
       >
         <CoverImage
           url={listing.images[0]?.url ?? null}
