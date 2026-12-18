@@ -6,13 +6,17 @@ const NAV = [
   { to: '/', label: 'Browse', end: true },
   { to: '/my-listings', label: 'My listings', end: false },
   { to: '/orders', label: 'Orders', end: false },
+  { to: '/earnings', label: 'Earnings', end: false },
   { to: '/wishlist', label: 'Saved', end: false },
 ];
+const ADMIN_NAV = [{ to: '/admin/disputes', label: 'Disputes', end: false }];
 
 function NavLinks() {
+  const { user } = useAuth();
+  const items = user?.role === 'ADMIN' ? [...NAV, ...ADMIN_NAV] : NAV;
   return (
     <>
-      {NAV.map((item) => (
+      {items.map((item) => (
         <NavLink
           key={item.to}
           to={item.to}
@@ -66,7 +70,7 @@ export function Layout() {
 
         <nav
           aria-label="Main"
-          className="flex items-center gap-0.5 border-t border-slate-100 px-2 pb-1 sm:hidden"
+          className="flex items-center gap-0.5 overflow-x-auto border-t border-slate-100 px-2 pb-1 sm:hidden"
         >
           <NavLinks />
         </nav>

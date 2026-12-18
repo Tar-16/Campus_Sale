@@ -10,6 +10,9 @@ import { MemoryEmailSender } from '../email/sender.js';
 import { PrismaClient } from '../generated/prisma/client.js';
 import { MemoryRateLimitStore } from '../lib/rateLimit.js';
 import { RecordingOrderScheduler } from '../orders/timeouts.js';
+import { MockGateway, RecordingWebhookDispatcher } from '../payments/mock/gateway.js';
+import { MockPaymentProvider } from '../payments/mock/provider.js';
+import { PaymentService } from '../payments/service.js';
 import { MemoryStorage } from '../storage/memory.js';
 
 const migrationsDir = fileURLToPath(new URL('../../prisma/migrations/', import.meta.url));
@@ -45,15 +48,25 @@ export function createTestApp(db: PrismaClient, env: Record<string, string> = {}
   const emailSender = new MemoryEmailSender();
   const storage = new MemoryStorage();
   const orderScheduler = new RecordingOrderScheduler();
+  const provider = new MockPaymentProvider(config.payments.mockWebhookSecret, config.webOrigin);
+  const payments = new PaymentService({ db, config, provider, scheduler: orderScheduler });
+  const webhooks = new RecordingWebhookDispatcher();
+  const mockGateway = new MockGateway(
+    config.payments.mockWebhookSecret,
+    webhooks,
+    config.payments.mockWebhookRetrySeconds,
+  );
   const app = createApp({
     config,
     db,
     emailSender,
     storage,
     orderScheduler,
+    payments,
+    mockGateway,
     rateLimitStore: new MemoryRateLimitStore(),
   });
-  return { app, config, emailSender, storage, orderScheduler };
+  return { app, config, emailSender, storage, orderScheduler, provider, payments, webhooks };
 }
 
 /** A 1x1 PNG, used wherever a test needs real image bytes. */

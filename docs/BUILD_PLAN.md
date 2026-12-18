@@ -40,15 +40,20 @@ these phases implement are in [order-state-machine.md](order-state-machine.md).
 
 ## Phase: Payments + Escrow (mock provider)
 
-- [ ] `PaymentProvider` interface and `MockPaymentProvider` (`PAYMENT_PROVIDER=mock`):
-      fake checkout page, signed mock webhook.
-- [ ] Webhook endpoint: signature verification, idempotent on provider event id.
-- [ ] Replace the placeholder "Pay" button; 6-digit handover code entry for escrow
+- [x] `PaymentProvider` interface and `MockPaymentProvider` (`PAYMENT_PROVIDER=mock`):
+      fake checkout page, signed checkout result, signed mock webhook sent twice (once as a
+      retry). Razorpay is one new class; see [ADR 0002](adr/0002-payments-and-escrow.md).
+- [x] Webhook endpoint: signature verification on the raw body, idempotent on provider event
+      id; callback and webhook converge on one idempotent apply, safe in any order.
+- [x] Replace the placeholder "Pay" button; 6-digit handover code entry for escrow
       handover (moved from Orders); auto-release job after the dispute window.
-- [ ] Ledger entries for capture, release, platform fee and refund, balanced per group.
-- [ ] Dispute flow and admin decision (refund or release).
-- [ ] Tests: duplicate webhooks change nothing, a bad signature is rejected, debits equal
-      credits for every movement, auto-release after the dispute window.
+- [x] Ledger entries for capture, release, platform fee and refund, balanced per group
+      (deferred constraint trigger checks it at commit). Seller earnings come from the ledger.
+- [x] Dispute flow and admin decision (refund or release).
+- [x] Tests: duplicate webhooks change nothing, a bad signature is rejected, debits equal
+      credits for every movement, auto-release after the dispute window; also the
+      callback/webhook race, payment after expiry refunded, retry after a failed payment,
+      handover attempt limit and dispute resolution both ways (#5).
 
 ## Phase: Chat + Trust
 

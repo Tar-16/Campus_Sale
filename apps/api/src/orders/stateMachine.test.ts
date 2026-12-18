@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { loadConfig } from '../config.js';
 import type { OrderStatus, PaymentMode } from '../generated/prisma/enums.js';
+import { postCapture } from '../payments/ledger.js';
 import { baseEnv, createTestDb } from '../test/helpers.js';
 import {
   type Actor,
@@ -8,6 +9,7 @@ import {
   type OrderEvent,
   SYSTEM_ACTOR,
   TRANSITIONS,
+  type TransitionOptions,
   allowedEvents,
   findTransition,
   orderTransition,
@@ -55,6 +57,8 @@ async function user(role: 'STUDENT' | 'ADMIN' = 'STUDENT') {
 interface Setup {
   orderId: string;
   listingId: string;
+  /** The order's payment: open for pending_payment, captured for paid_held/disputed. */
+  paymentId: string | null;
   actors: Record<'buyer' | 'seller' | 'stranger' | 'admin' | 'system', Actor>;
 }
 
@@ -115,10 +119,36 @@ async function setup(
       ...extra,
     },
   });
+  // Escrow money as the real flow leaves it: an open attempt while unpaid, a
+  // captured payment and its ledger capture once paid.
+  let paymentId: string | null = null;
+  if (mode === 'ESCROW' && ['pending_payment', 'paid_held', 'disputed'].includes(status)) {
+    const captured = status !== 'pending_payment';
+    const key = crypto.randomUUID();
+    const payment = await db.payment.create({
+      data: {
+        orderId: order.id,
+        provider: 'mock',
+        providerPaymentId: `pay_${key}`,
+        checkoutUrl: 'http://web.test/checkout',
+        idempotencyKey: key,
+        amountPaise: 50000,
+        status: captured ? 'captured' : 'created',
+        capturedAt: captured ? NOW : null,
+      },
+    });
+    paymentId = payment.id;
+    if (captured) {
+      await db.$transaction((tx) =>
+        postCapture(tx, { orderId: order.id, paymentId: payment.id, amountPaise: 50000 }),
+      );
+    }
+  }
   const u = (id: string, isAdmin = false): Actor => ({ type: 'user', userId: id, isAdmin });
   return {
     orderId: order.id,
     listingId: listing.id,
+    paymentId,
     actors: {
       buyer: u(buyer.id),
       seller: u(seller.id),
@@ -128,6 +158,14 @@ async function setup(
     },
   };
 }
+
+/** The server-side proof a transition requires (payment id, verified handover code). */
+const proofFor = (t: { requires?: string }, s: Setup): TransitionOptions =>
+  t.requires === 'payment'
+    ? { paymentId: s.paymentId! }
+    : t.requires === 'handover_code'
+      ? { handoverCodeVerified: true }
+      : {};
 
 const snapshot = async (s: Setup) => ({
   order: await db.order.findUniqueOrThrow({ where: { id: s.orderId } }),
@@ -159,7 +197,13 @@ describe('every legal transition', () => {
           expect(first.order.status).toBe(t.from);
           expect((await snapshot(s)).listing).toBe('RESERVED');
         }
-        const result = await orderTransition(ctx(), s.orderId, t.event, s.actors[role]);
+        const result = await orderTransition(
+          ctx(),
+          s.orderId,
+          t.event,
+          s.actors[role],
+          proofFor(t, s),
+        );
         expect(result.order.status).toBe(t.to);
         expect(result.statusChanged).toBe(true);
 
@@ -184,7 +228,9 @@ describe('every legal transition', () => {
 
   it('payment capture starts the dispute window from config', async () => {
     const s = await setup('ESCROW', 'pending_payment');
-    const { order } = await orderTransition(ctx(), s.orderId, 'payment_captured', SYSTEM_ACTOR);
+    const { order } = await orderTransition(ctx(), s.orderId, 'payment_captured', SYSTEM_ACTOR, {
+      paymentId: s.paymentId!,
+    });
     expect(order.disputeDeadlineAt!.getTime() - NOW.getTime()).toBe(
       config.orders.disputeWindowDays * 24 * HOUR,
     );
@@ -229,7 +275,9 @@ describe('wrong actor', () => {
   it.each(cases)('%s is refused', async (_name, t, role) => {
     const s = await setup(t.mode, t.from, {}, t.event);
     const before = await snapshot(s);
-    await expect(orderTransition(ctx(), s.orderId, t.event, s.actors[role])).rejects.toMatchObject({
+    await expect(
+      orderTransition(ctx(), s.orderId, t.event, s.actors[role], proofFor(t, s)),
+    ).rejects.toMatchObject({
       code: 'actor_not_allowed',
       status: 403,
     });
@@ -282,6 +330,32 @@ describe('guards', () => {
       orderTransition(ctx(), s.orderId, 'confirm_meetup', s.actors.buyer),
     ).rejects.toMatchObject({ code: 'already_confirmed' });
     expect(await snapshot(s)).toEqual(before);
+  });
+
+  it('payment capture needs the payment being applied', async () => {
+    const s = await setup('ESCROW', 'pending_payment', {
+      expiresAt: new Date(NOW.getTime() + HOUR),
+    });
+    const before = await snapshot(s);
+    await expect(
+      orderTransition(ctx(), s.orderId, 'payment_captured', SYSTEM_ACTOR),
+    ).rejects.toMatchObject({ code: 'payment_required' });
+    expect(await snapshot(s)).toEqual(before);
+  });
+
+  it("the seller cannot complete an escrow order without the buyer's handover code", async () => {
+    const s = await setup('ESCROW', 'paid_held');
+    const before = await snapshot(s);
+    await expect(
+      orderTransition(ctx(), s.orderId, 'confirm_handover', s.actors.seller),
+    ).rejects.toMatchObject({ code: 'handover_code_required', status: 409 });
+    expect(await snapshot(s)).toEqual(before);
+    // ...and the buyer cannot confirm it at all: their confirmation is the code.
+    await expect(
+      orderTransition(ctx(), s.orderId, 'confirm_handover', s.actors.buyer, {
+        handoverCodeVerified: true,
+      }),
+    ).rejects.toMatchObject({ code: 'actor_not_allowed' });
   });
 
   it('an unknown order is a 404', async () => {

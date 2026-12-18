@@ -11,8 +11,12 @@ import type { EmailSender } from './email/sender.js';
 import { HttpError } from './lib/httpError.js';
 import { type RateLimitStore, rateLimit } from './lib/rateLimit.js';
 import { listingsRouter, uploadErrorToHttpError } from './listings/routes.js';
+import { escrowRouter } from './escrow/routes.js';
 import { ordersRouter } from './orders/routes.js';
 import type { OrderScheduler } from './orders/timeouts.js';
+import type { MockGateway } from './payments/mock/gateway.js';
+import { mockGatewayRouter, paymentsRouter, webhooksRouter } from './payments/routes.js';
+import type { PaymentService } from './payments/service.js';
 import type { StorageProvider } from './storage/provider.js';
 
 export interface AppDeps {
@@ -23,6 +27,10 @@ export interface AppDeps {
   storage: StorageProvider;
   /** Schedules order timeouts (BullMQ in production). */
   orderScheduler: OrderScheduler;
+  /** Payment attempts, results and refunds, over the configured PaymentProvider. */
+  payments: PaymentService;
+  /** The mock provider's simulated hosted checkout; only with PAYMENT_PROVIDER=mock. */
+  mockGateway?: MockGateway;
   /**
    * Serves stored images straight off the filesystem, for the local-disk
    * provider only. A cloud provider serves its own URLs and passes nothing here,
@@ -38,6 +46,8 @@ export function createApp({
   rateLimitStore,
   storage,
   orderScheduler,
+  payments,
+  mockGateway,
   serveUploadsFrom,
 }: AppDeps) {
   const app = express();
@@ -45,6 +55,8 @@ export function createApp({
 
   // Only the web app's origin may call the API with cookies.
   app.use(cors({ origin: config.webOrigin, credentials: true }));
+  // Before express.json(): webhook signatures are checked on the raw bytes.
+  app.use(webhooksRouter(payments));
   app.use(express.json({ limit: '10kb' }));
   app.use(cookieParser());
 
@@ -83,7 +95,10 @@ export function createApp({
 
   // Before the listings router: that one applies requireAuth to everything that
   // reaches it, and orders do their own auth.
-  app.use(ordersRouter({ config, db, storage, scheduler: orderScheduler }));
+  app.use(escrowRouter({ config, db, storage, payments }));
+  app.use(paymentsRouter({ config, db, storage, payments }));
+  if (mockGateway) app.use(mockGatewayRouter({ config, db, gateway: mockGateway }));
+  app.use(ordersRouter({ config, db, storage, scheduler: orderScheduler, payments }));
   app.use(listingsRouter({ config, db, storage }));
 
   // Express identifies error handlers by their 4-argument signature.

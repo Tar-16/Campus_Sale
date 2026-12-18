@@ -68,18 +68,23 @@ export const ORDER_STATUS: Record<OrderStatus, { label: string; tone: Tone }> = 
   no_show: { label: 'No-show', tone: 'neutral' },
 };
 
-/** Button text for the events a user can trigger. System events never show. */
+/**
+ * Button text for the events a user can trigger with one click. System events
+ * never show; the handover code and disputes need input, so they live on the
+ * order page (ORDER_PAGE_EVENTS) instead of being buttons on the card.
+ */
 export const EVENT_LABELS: Partial<Record<OrderEvent, string>> = {
   confirm_meetup: 'Confirm meetup happened',
-  confirm_handover: 'Confirm handover',
-  raise_dispute: 'Raise a dispute',
   cancel: 'Cancel order',
   admin_refund: 'Refund buyer',
   admin_release: 'Release to seller',
 };
 
 /** Events that end the deal, which get a confirmation prompt and a danger style. */
-export const DESTRUCTIVE_EVENTS: OrderEvent[] = ['cancel', 'raise_dispute', 'admin_refund'];
+export const DESTRUCTIVE_EVENTS: OrderEvent[] = ['cancel', 'admin_refund'];
+
+/** Events handled on the order page, because they need a code or a reason. */
+export const ORDER_PAGE_EVENTS: OrderEvent[] = ['confirm_handover', 'raise_dispute'];
 
 /** Human text for the API's order error codes. */
 export function orderErrorMessage(code: string): string {
@@ -97,6 +102,8 @@ export function orderErrorMessage(code: string): string {
       return 'That action is no longer available. The order has probably changed; refreshing.';
     case 'already_confirmed':
       return 'You have already confirmed.';
+    case 'handover_in_progress':
+      return 'The handover has started, so this order can no longer be cancelled.';
     default:
       return 'Something went wrong. Please try again.';
   }

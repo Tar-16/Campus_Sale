@@ -22,6 +22,9 @@
 //      20260108000000_listings_invariants (categories seed, search indexes,
 //                                          image and wishlist constraints)
 //      20260110000000_orders_invariants   (audit_log append-only + actor CHECK)
+//      20260112000000_payments_invariants (payments and handover CHECKs, one
+//                                          captured payment per order, ledger
+//                                          groups balanced by a deferred trigger)
 //  - No business logic here: the state machine's legal TRANSITIONS are enforced
 //    by application code later; this schema only guarantees the states exist and
 //    that a few invariants cannot be violated no matter what the app does.
@@ -116,6 +119,16 @@ enum LedgerEntryType {
   PLATFORM_FEE // escrow -> platform revenue
   REFUND_TO_BUYER // escrow -> buyer (on refunded)
   ADJUSTMENT // manual correction, always as a NEW row, never an edit
+}
+
+/// One payment attempt at the provider. An order can have several (a failed
+/// attempt is retried with a new one); at most one is ever `captured`.
+enum PaymentStatus {
+  created // checkout opened, no result yet
+  failed // the provider reported a failure; the buyer may try again
+  captured // money taken and applied to the order (pending_payment -> paid_held)
+  refund_pending // money must go back; ledger already says so, provider not yet called
+  refunded // provider confirmed the refund
 }
 
 // -----------------------------------------------------------------------------
@@ -333,6 +346,8 @@ model Order {
   ledgerEntries LedgerEntry[]
   webhookEvents WebhookEvent[]
   auditLog      AuditLog[]
+  payments      Payment[]
+  handoverCode  HandoverCode?
 
   // Plain (non-unique) indexes; the partial UNIQUE index is in the [raw SQL] migration.
   @@index([listingId])
@@ -415,8 +430,11 @@ model WebhookEvent {
 //    UPDATE, DELETE and TRUNCATE. Corrections are new rows (e.g. a reversal that
 //    points at the original via reverses_entry_id), never edits.
 //  * amount_paise is always > 0 (CHECK); direction says DEBIT or CREDIT.
-//  * For each (order_id, group_id) the debits must equal the credits; that
-//    balance check is application/business logic and comes later.
+//  * For each group_id the debits must equal the credits, and every line of a
+//    group belongs to the same order. A DEFERRABLE INITIALLY DEFERRED constraint
+//    trigger checks this at COMMIT, so the lines of one movement can be inserted
+//    one by one inside a transaction, but an unbalanced movement can never be
+//    committed. [raw SQL]
 //  * idempotency_key is UNIQUE so retried jobs cannot post the same movement twice.
 //  * No updated_at column on purpose: rows never change.
 // -----------------------------------------------------------------------------
@@ -442,6 +460,77 @@ model LedgerEntry {
   @@index([orderId])
   @@index([groupId])
   @@map("ledger_entries")
+}
+
+// -----------------------------------------------------------------------------
+// payments: one row per payment attempt at the provider (see payments/).
+//
+// Rules:
+//  * idempotency_key is UNIQUE: POST /payments/:orderId with the same
+//    Idempotency-Key returns the same row instead of opening a second checkout.
+//  * (provider, provider_payment_id) is UNIQUE, so a callback or webhook resolves
+//    to exactly one attempt.
+//  * At most ONE captured payment per order: partial UNIQUE index on order_id
+//    WHERE status = 'captured'. A second payment that arrives for an order that
+//    is already paid (or expired, or cancelled) is never captured onto it; it
+//    goes straight to refund_pending and is refunded. [raw SQL]
+//  * CHECK amount_paise > 0; captured_at is set for captured and later states. [raw SQL]
+// -----------------------------------------------------------------------------
+model Payment {
+  id                String        @id @default(uuid()) @db.Uuid
+  orderId           String        @map("order_id") @db.Uuid
+  /// "mock" today, "razorpay" later.
+  provider          String
+  /// The provider's id for this attempt (Razorpay: the order/payment id).
+  providerPaymentId String        @map("provider_payment_id")
+  /// Client-supplied Idempotency-Key header of the request that created it.
+  idempotencyKey    String        @unique @map("idempotency_key")
+  /// Copied from the order when the attempt is created (paise).
+  amountPaise       Int           @map("amount_paise")
+  /// Where the buyer completes this attempt, as the provider returned it.
+  checkoutUrl       String        @map("checkout_url")
+  status            PaymentStatus @default(created)
+  /// When the provider confirmed the money was taken (also set on a late payment
+  /// that is then refunded).
+  capturedAt        DateTime?     @map("captured_at") @db.Timestamptz(3)
+  failedAt          DateTime?     @map("failed_at") @db.Timestamptz(3)
+  refundedAt        DateTime?     @map("refunded_at") @db.Timestamptz(3)
+  /// The provider's refund id, once provider.refund() succeeded.
+  providerRefundId  String?       @map("provider_refund_id")
+  createdAt         DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  order Order @relation(fields: [orderId], references: [id])
+
+  @@unique([provider, providerPaymentId])
+  @@index([orderId])
+  // Supports the refund retry sweep: "payments still waiting for the provider".
+  @@index([status])
+  @@map("payments")
+}
+
+// -----------------------------------------------------------------------------
+// handover_codes: the 6-digit code the buyer gives the seller at the meetup.
+//
+// Rules:
+//  * The code is NEVER stored: code_hash is an HMAC-SHA256 keyed with the server
+//    secret, over the order id and the code, so equal codes on two orders hash
+//    differently and a database leak reveals nothing usable.
+//  * One row per order. Only the buyer can (re)issue a code; issuing replaces the
+//    hash and resets attempts, which invalidates the previous code.
+//  * attempts counts the seller's wrong entries; the API locks the code at
+//    HANDOVER_MAX_ATTEMPTS. CHECK (attempts >= 0) in [raw SQL].
+// -----------------------------------------------------------------------------
+model HandoverCode {
+  orderId    String    @id @map("order_id") @db.Uuid
+  codeHash   String    @map("code_hash")
+  attempts   Int       @default(0)
+  issuedAt   DateTime  @map("issued_at") @db.Timestamptz(3)
+  consumedAt DateTime? @map("consumed_at") @db.Timestamptz(3)
+
+  order Order @relation(fields: [orderId], references: [id])
+
+  @@map("handover_codes")
 }
 
 // -----------------------------------------------------------------------------

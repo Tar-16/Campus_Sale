@@ -6,8 +6,12 @@ import { ListingDetailPage } from './pages/ListingDetailPage';
 import { ListingFormPage } from './pages/ListingFormPage';
 import { LoginPage } from './pages/LoginPage';
 import { MyListingsPage } from './pages/MyListingsPage';
+import { AdminDisputesPage } from './pages/AdminDisputesPage';
+import { EarningsPage } from './pages/EarningsPage';
+import { MockCheckoutPage } from './pages/MockCheckoutPage';
 import { MyOrdersPage } from './pages/MyOrdersPage';
 import { NotFoundPage } from './pages/NotFoundPage';
+import { OrderPage } from './pages/OrderPage';
 import { WishlistPage } from './pages/WishlistPage';
 
 function Splash() {
@@ -58,6 +62,10 @@ export function App() {
         <Route path="listings/:id/edit" element={<ListingFormPage mode="edit" />} />
         <Route path="my-listings" element={<MyListingsPage />} />
         <Route path="orders" element={<MyOrdersPage />} />
+        <Route path="orders/:id" element={<OrderPage />} />
+        <Route path="checkout/mock/:providerPaymentId" element={<MockCheckoutPage />} />
+        <Route path="earnings" element={<EarningsPage />} />
+        <Route path="admin/disputes" element={<AdminDisputesPage />} />
         <Route path="wishlist" element={<WishlistPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>

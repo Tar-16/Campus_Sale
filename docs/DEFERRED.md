@@ -11,6 +11,8 @@ Tick an item off when it is done, and add a short note or link to the commit.
 
 - [ ] **Razorpay test-mode checkout (replace the mock provider)**
   - *One-day build:* a `MockPaymentProvider` marks orders as paid through a fake checkout page and a signed mock webhook.
+  - *Status:* the interface and mock landed with the Payments + Escrow phase; the steps for
+    the Razorpay class are in [ADR 0002](adr/0002-payments-and-escrow.md).
   - *To do:* sign up for Razorpay, switch to Test Mode, add `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` and `RAZORPAY_WEBHOOK_SECRET` to config, write `RazorpayProvider` implementing the same `PaymentProvider` interface (create order, verify checkout signature, verify webhook signature, refund), open Razorpay Checkout on the frontend, and select the provider with `PAYMENT_PROVIDER=razorpay`. The order, ledger and webhook-dedupe code should not need to change; if it does, the interface leaked.
 
 - [ ] **Real escrow payouts with Razorpay Route**
