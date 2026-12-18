@@ -8,6 +8,7 @@ import type {
   PaymentMode,
 } from '../generated/prisma/enums.js';
 import { HttpError } from '../lib/httpError.js';
+import { notifyOrderChange, publish } from '../notifications/service.js';
 import { applyEscrowEffects } from '../payments/escrowEffects.js';
 
 // The order state machine from docs/order-state-machine.md, as data.
@@ -232,8 +233,10 @@ export interface TransitionResult {
  * UPDATE), so two events racing on the same order are applied one after the
  * other, each against the state the previous one left: the buyer and seller
  * confirming at the same instant still complete the order, and a timeout racing
- * a cancellation applies exactly one of them. The listing update and the audit
- * row are written in the same transaction, so all three agree or none happen.
+ * a cancellation applies exactly one of them. The listing update, the audit row
+ * and the parties' notifications are written in the same transaction, so they
+ * all agree or none happen; the notifications go out over the socket after
+ * commit.
  */
 export async function orderTransition(
   ctx: TransitionContext,
@@ -244,7 +247,7 @@ export async function orderTransition(
 ): Promise<TransitionResult> {
   const now = (ctx.now ?? (() => new Date()))();
 
-  return ctx.db.$transaction(async (tx) => {
+  const { result, notifications } = await ctx.db.$transaction(async (tx) => {
     const locked = await tx.$queryRaw<{ id: string }[]>`
       SELECT "id" FROM "orders" WHERE "id" = ${orderId}::uuid FOR UPDATE`;
     if (locked.length === 0) throw new OrderTransitionError('order_not_found', 404);
@@ -322,8 +325,20 @@ export async function orderTransition(
       },
     });
 
-    return { order: updated, from: order.status, statusChanged };
+    // Notifications are part of the event: same transaction, pushed after commit.
+    const notifications = await notifyOrderChange(tx, {
+      order,
+      from: order.status,
+      to,
+      event,
+      actorUserId: actor.type === 'user' ? actor.userId : null,
+    });
+
+    return { result: { order: updated, from: order.status, statusChanged }, notifications };
   });
+
+  publish(notifications);
+  return result;
 }
 
 /**

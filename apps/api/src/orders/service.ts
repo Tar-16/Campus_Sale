@@ -1,6 +1,7 @@
 import { HttpError, badRequest, conflict, forbidden, notFound } from '../lib/httpError.js';
 import type { Order } from '../generated/prisma/client.js';
 import type { PaymentMode } from '../generated/prisma/enums.js';
+import { notifyOrderChange, publish } from '../notifications/service.js';
 import type { TransitionContext } from './stateMachine.js';
 
 /** The partial unique index from 20260102000000_invariants. */
@@ -37,10 +38,16 @@ export async function createOrder(ctx: TransitionContext, input: CreateOrderInpu
   const { orders } = ctx.config;
 
   try {
-    return await ctx.db.$transaction(async (tx) => {
-      const listing = await tx.listing.findUnique({ where: { id: input.listingId } });
+    const { order, notifications } = await ctx.db.$transaction(async (tx) => {
+      const listing = await tx.listing.findUnique({
+        where: { id: input.listingId },
+        include: { seller: { select: { bannedAt: true } } },
+      });
       if (!listing) throw notFound('listing_not_found');
       if (listing.sellerId === input.buyerId) throw forbidden('cannot_buy_own_listing');
+      // Hidden by a moderator, or sold by a banned user: not for sale, and
+      // indistinguishable to the buyer from any other unavailable listing.
+      if (listing.hiddenAt || listing.seller.bannedAt) throw conflict('listing_unavailable');
       if (listing.status !== 'ACTIVE') {
         throw conflict('listing_unavailable', { status: listing.status });
       }
@@ -94,8 +101,17 @@ export async function createOrder(ctx: TransitionContext, input: CreateOrderInpu
           metadata: { paymentMode: order.paymentMode, amountPaise: order.amountPaise },
         },
       });
-      return order;
+      const notifications = await notifyOrderChange(tx, {
+        order,
+        from: null,
+        to: order.status,
+        event: 'create',
+        actorUserId: input.buyerId,
+      });
+      return { order, notifications };
     });
+    publish(notifications);
+    return order;
   } catch (e) {
     if (e instanceof HttpError) throw e;
     if (isActiveOrderConflict(e)) throw conflict('listing_unavailable');

@@ -1,6 +1,8 @@
 import { resolve } from 'node:path';
 import { Redis } from 'ioredis';
 import { createApp } from './app.js';
+import { ChatService } from './chat/service.js';
+import { attachChatSocket } from './chat/socket.js';
 import { loadConfig } from './config.js';
 import { createDb } from './db.js';
 import { SmtpEmailSender } from './email/sender.js';
@@ -54,24 +56,34 @@ const mockGateway =
       )
     : undefined;
 
+const rateLimitStore = new RedisRateLimitStore(redis);
+const storage = new LocalDiskStorage(uploadsDir, `${config.apiPublicUrl}${UPLOADS_URL_PREFIX}`);
+const chat = new ChatService({ db, config, rateLimitStore, storage });
+
 const app = createApp({
   config,
   db,
   emailSender: new SmtpEmailSender(config.smtp),
-  rateLimitStore: new RedisRateLimitStore(redis),
-  storage: new LocalDiskStorage(uploadsDir, `${config.apiPublicUrl}${UPLOADS_URL_PREFIX}`),
+  rateLimitStore,
+  storage,
   orderScheduler: orderJobs.scheduler,
   payments,
+  chat,
   mockGateway,
   serveUploadsFrom: { urlPrefix: UPLOADS_URL_PREFIX, directory: uploadsDir },
 });
 
 const server = app.listen(config.port, () => console.log(`api listening on :${config.port}`));
+// Socket.IO shares the HTTP server (and so the port) with the REST API.
+const sockets = attachChatSocket(server, { config, db, chat });
 
 // Let in-flight jobs finish instead of leaving them locked until they stall.
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.once(signal, () => {
-    server.close();
-    void orderJobs.close().finally(() => process.exit(0));
+    // Closes the sockets and the HTTP server they share.
+    void sockets
+      .close()
+      .then(() => orderJobs.close())
+      .finally(() => process.exit(0));
   });
 }
