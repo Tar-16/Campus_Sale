@@ -137,8 +137,8 @@ export function nextStep(order: Order): string {
     case 'completed':
       if (order.paymentMode === 'CASH') return 'You both confirmed the meetup.';
       return order.viewerRole === 'buyer'
-        ? 'Handover complete. Enjoy your purchase.'
-        : 'Handover complete. The payment has been released to you.';
+        ? 'This order is complete and the seller has been paid.'
+        : 'This order is complete and the payment has been released to you.';
     case 'refunded':
       return 'The buyer got the full amount back.';
     case 'expired':

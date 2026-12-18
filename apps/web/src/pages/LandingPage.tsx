@@ -3,7 +3,7 @@ import { Badge, ButtonLink, Card } from '../components/ui';
 const STEPS = [
   {
     title: 'You buy, and it is reserved',
-    body: 'The item is yours to collect the moment you order. Nobody else can buy it while your order is open.',
+    body: 'Ordering takes the item off the market. Nobody else can buy it while your order is open.',
   },
   {
     title: 'You pay, and we hold the money',

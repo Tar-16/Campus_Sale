@@ -58,10 +58,16 @@ export function OrderActions({ order, children }: { order: Order; children?: Rea
 
   const showPay = order.status === 'pending_payment' && order.viewerRole === 'buyer';
   const actions = order.allowedEvents.filter((e) => EVENT_LABELS[e]);
+  const destructive = actions.filter((e) => DESTRUCTIVE_EVENTS.includes(e));
+  const primary = actions.filter((e) => !DESTRUCTIVE_EVENTS.includes(e));
   const error = act.error ?? pay.error;
 
-  const run = (event: OrderEvent, destructive: boolean) => {
-    if (destructive && !window.confirm(`${EVENT_LABELS[event]}? This cannot be undone.`)) return;
+  const run = (event: OrderEvent) => {
+    if (
+      destructive.includes(event) &&
+      !window.confirm(`${EVENT_LABELS[event]}? This cannot be undone.`)
+    )
+      return;
     act.mutate(event);
   };
 
@@ -74,20 +80,22 @@ export function OrderActions({ order, children }: { order: Order; children?: Rea
               {pay.isPending ? 'Opening checkout…' : `Pay ${formatPrice(order.amountPaise)}`}
             </Button>
           ) : null}
+          {primary.map((event) => (
+            <Button key={event} disabled={act.isPending} onClick={() => run(event)}>
+              {EVENT_LABELS[event]}
+            </Button>
+          ))}
           {children}
-          {actions.map((event) => {
-            const destructive = DESTRUCTIVE_EVENTS.includes(event);
-            return (
-              <Button
-                key={event}
-                variant={destructive ? 'danger' : 'primary'}
-                disabled={act.isPending}
-                onClick={() => run(event, destructive)}
-              >
-                {EVENT_LABELS[event]}
-              </Button>
-            );
-          })}
+          {destructive.map((event) => (
+            <Button
+              key={event}
+              variant="danger"
+              disabled={act.isPending}
+              onClick={() => run(event)}
+            >
+              {EVENT_LABELS[event]}
+            </Button>
+          ))}
         </div>
       ) : null}
       <FormError>

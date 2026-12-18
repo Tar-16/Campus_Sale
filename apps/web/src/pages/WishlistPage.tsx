@@ -125,7 +125,7 @@ function SavedRow({
         </div>
 
         <div className="mt-auto">
-          <Button variant="ghost" size="sm" disabled={busy} onClick={onRemove}>
+          <Button variant="secondary" size="sm" disabled={busy} onClick={onRemove}>
             Remove
           </Button>
         </div>

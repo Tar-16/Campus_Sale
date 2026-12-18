@@ -66,7 +66,7 @@ function HandoverCodePanel({ order }: { order: Order }) {
           </Button>
         </div>
       )}
-      <div className="mt-3">
+      <div className="mt-3 empty:hidden">
         <FormError>{issue.error ? errorText(issue.error) : null}</FormError>
       </div>
     </Card>

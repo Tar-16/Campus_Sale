@@ -152,7 +152,7 @@ export function MockCheckoutPage() {
             </div>
           )}
         </div>
-        <div className="mt-4">
+        <div className="mt-4 empty:hidden">
           <FormError>
             {complete.error
               ? paymentErrorMessage(complete.error instanceof ApiError ? complete.error.code : '')

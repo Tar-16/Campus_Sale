@@ -12,7 +12,10 @@ export function RatingBadge({ rating }: { rating: Rating }) {
       ? 'No reviews yet'
       : `Rated ${rating.average.toFixed(1)} out of 5 from ${rating.count} review${rating.count === 1 ? '' : 's'}`;
   return (
-    <span aria-label={label} className="text-xs font-medium text-amber-700">
+    <span
+      aria-label={label}
+      className={`text-xs font-medium ${rating.count === 0 ? 'text-slate-500' : 'text-amber-700'}`}
+    >
       <span aria-hidden="true">{formatRating(rating)}</span>
     </span>
   );

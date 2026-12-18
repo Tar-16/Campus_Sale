@@ -5,3 +5,6 @@ package-lock.json
 apps/api/src/generated
 apps/api/prisma/migrations
 docs
+apps/e2e/.build
+apps/e2e/test-results
+apps/e2e/playwright-report

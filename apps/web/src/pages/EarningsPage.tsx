@@ -75,7 +75,7 @@ export function EarningsPage() {
                         })}
                       </p>
                     </div>
-                    <p className="text-sm font-semibold text-emerald-700 tabular-nums">
+                    <p className="shrink-0 text-sm font-semibold text-emerald-700 tabular-nums">
                       +{formatPrice(e.amountPaise)}
                     </p>
                   </li>
