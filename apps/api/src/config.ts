@@ -56,6 +56,16 @@ const schema = z.object({
   // signatures in development exactly as it will in production.
   MOCK_WEBHOOK_SECRET: z.string().min(16, 'MOCK_WEBHOOK_SECRET must be at least 16 characters'),
 
+  // Orders (docs/order-state-machine.md). Deadlines are config, not constants.
+  // An escrow order waiting for payment releases the listing after this long.
+  PAYMENT_TIMEOUT_MINUTES: z.coerce.number().int().positive().default(15),
+  // A cash reservation becomes a no-show if the meetup is not confirmed in time.
+  CASH_RESERVATION_HOURS: z.coerce.number().int().positive().default(48),
+  // After payment, the buyer can raise a dispute for this long; then funds auto-release.
+  DISPUTE_WINDOW_DAYS: z.coerce.number().int().positive().default(3),
+  // How often the sweeper looks for overdue orders a delayed job missed.
+  ORDER_SWEEP_SECONDS: z.coerce.number().int().positive().default(60),
+
   // Where listing images are written. A relative path is resolved against the
   // working directory (apps/api under the npm scripts). Git-ignored: uploads are
   // user data, not code.
@@ -99,6 +109,12 @@ export interface Config {
     sameSite: 'lax';
   };
   rateLimit: { windowSeconds: number; maxRequests: number };
+  orders: {
+    paymentTimeoutMinutes: number;
+    cashReservationHours: number;
+    disputeWindowDays: number;
+    sweepIntervalSeconds: number;
+  };
   uploads: { dir: string; maxBytes: number };
   search: { trigramThreshold: number; defaultPageSize: number; maxPageSize: number };
   smtp: { host: string; port: number; from: string };
@@ -134,6 +150,12 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     rateLimit: {
       windowSeconds: e.RATE_LIMIT_WINDOW_SECONDS,
       maxRequests: e.RATE_LIMIT_MAX_REQUESTS,
+    },
+    orders: {
+      paymentTimeoutMinutes: e.PAYMENT_TIMEOUT_MINUTES,
+      cashReservationHours: e.CASH_RESERVATION_HOURS,
+      disputeWindowDays: e.DISPUTE_WINDOW_DAYS,
+      sweepIntervalSeconds: e.ORDER_SWEEP_SECONDS,
     },
     uploads: { dir: e.UPLOAD_DIR, maxBytes: e.UPLOAD_MAX_BYTES },
     search: {

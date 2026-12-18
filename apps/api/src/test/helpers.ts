@@ -9,6 +9,7 @@ import { type Config, loadConfig } from '../config.js';
 import { MemoryEmailSender } from '../email/sender.js';
 import { PrismaClient } from '../generated/prisma/client.js';
 import { MemoryRateLimitStore } from '../lib/rateLimit.js';
+import { RecordingOrderScheduler } from '../orders/timeouts.js';
 import { MemoryStorage } from '../storage/memory.js';
 
 const migrationsDir = fileURLToPath(new URL('../../prisma/migrations/', import.meta.url));
@@ -43,14 +44,16 @@ export function createTestApp(db: PrismaClient, env: Record<string, string> = {}
   const config: Config = loadConfig({ ...baseEnv, ...env });
   const emailSender = new MemoryEmailSender();
   const storage = new MemoryStorage();
+  const orderScheduler = new RecordingOrderScheduler();
   const app = createApp({
     config,
     db,
     emailSender,
     storage,
+    orderScheduler,
     rateLimitStore: new MemoryRateLimitStore(),
   });
-  return { app, config, emailSender, storage };
+  return { app, config, emailSender, storage, orderScheduler };
 }
 
 /** A 1x1 PNG, used wherever a test needs real image bytes. */

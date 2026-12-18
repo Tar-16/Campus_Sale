@@ -7,6 +7,7 @@ import type {
   ListingSort,
   ListingSummary,
 } from './listings';
+import type { Order, OrderEvent, OrderTab, PaymentMode } from './orders';
 
 export interface PublicUser {
   id: string;
@@ -282,6 +283,31 @@ export class ApiClient {
 
   removeFromWishlist(listingId: string) {
     return this.request<void>(`/wishlist/${listingId}`, { method: 'DELETE' });
+  }
+
+  // --- Orders ----------------------------------------------------------------
+
+  createOrder(input: {
+    listingId: string;
+    paymentMode: PaymentMode;
+    acceptCashDisclaimer?: boolean;
+  }) {
+    return this.request<{ order: Order }>('/orders', { method: 'POST', json: input });
+  }
+
+  orders(tab: OrderTab) {
+    return this.request<{ items: Order[] }>(`/orders?role=${tab}`);
+  }
+
+  order(id: string) {
+    return this.request<{ order: Order }>(`/orders/${id}`);
+  }
+
+  orderEvent(id: string, event: OrderEvent) {
+    return this.request<{ order: Order }>(`/orders/${id}/events`, {
+      method: 'POST',
+      json: { event },
+    });
   }
 }
 
