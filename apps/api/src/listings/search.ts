@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import type { Config } from '../config.js';
 import type { Db } from '../db.js';
 import type { ListingCondition } from '../generated/prisma/enums.js';
@@ -58,15 +59,16 @@ const DOCUMENT = Prisma.sql`(
 
 const tsQuery = (q: string) => Prisma.sql`websearch_to_tsquery('english', ${q})`;
 
-/** The sort key exposed in the cursor, per sort order. */
-interface CursorState {
-  sort: ListingSort;
+/** The sort key exposed in the cursor, per sort order. Checked on the way back in. */
+const cursorSchema = z.object({
+  sort: z.enum(LISTING_SORTS),
   /** Primary sort value: ISO date, paise, or relevance score. */
-  k: string | number;
+  k: z.union([z.string(), z.number()]),
   /** Tie-breaker, always present: creation time of the last row. */
-  t: string;
-  id: string;
-}
+  t: z.iso.datetime(),
+  id: z.uuid(),
+});
+type CursorState = z.infer<typeof cursorSchema>;
 
 const encodeCursor = (state: CursorState): string =>
   Buffer.from(JSON.stringify(state), 'utf8').toString('base64url');
@@ -78,20 +80,18 @@ function decodeCursor(raw: string, sort: ListingSort): CursorState {
   } catch {
     throw badRequest('invalid_cursor');
   }
-  const c = parsed as Partial<CursorState>;
-  if (
-    !c ||
-    typeof c.id !== 'string' ||
-    typeof c.t !== 'string' ||
-    (typeof c.k !== 'string' && typeof c.k !== 'number')
-  ) {
-    throw badRequest('invalid_cursor');
-  }
+  const result = cursorSchema.safeParse(parsed);
+  if (!result.success) throw badRequest('invalid_cursor');
+  const c = result.data;
   // A cursor is only meaningful for the ordering it was produced by: continuing
   // a newest-first scan with a price cursor would silently skip or repeat rows,
   // so the mismatch is reported instead.
   if (c.sort !== sort) throw badRequest('cursor_sort_mismatch');
-  return c as CursorState;
+  // The key is compared with a column, so it must have that column's type.
+  const price = sort === 'price_asc' || sort === 'price_desc';
+  if (price && !z.int32().safeParse(c.k).success) throw badRequest('invalid_cursor');
+  if (sort === 'relevance' && typeof c.k !== 'number') throw badRequest('invalid_cursor');
+  return c;
 }
 
 /**

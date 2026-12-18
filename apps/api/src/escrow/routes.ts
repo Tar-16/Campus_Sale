@@ -4,6 +4,7 @@ import { requireAuth, requireRole } from '../auth/middleware.js';
 import type { Config } from '../config.js';
 import type { Db } from '../db.js';
 import { notFound } from '../lib/httpError.js';
+import { text } from '../lib/text.js';
 import { orderInclude, loadVisibleOrder, serializeOrder } from '../orders/serialize.js';
 import { type Actor, orderTransition } from '../orders/stateMachine.js';
 import { sellerEarnings } from '../payments/ledger.js';
@@ -13,10 +14,10 @@ import { issueHandoverCode, submitHandoverCode } from './handover.js';
 
 const uuidParam = z.uuid();
 const codeBody = z.object({ code: z.string().regex(/^\d{6}$/, 'code must be 6 digits') });
-const disputeBody = z.object({ reason: z.string().trim().min(10).max(1000) });
+const disputeBody = z.object({ reason: text(10, 1000) });
 const resolveBody = z.object({
   decision: z.enum(['refund', 'release']),
-  note: z.string().trim().min(3).max(1000),
+  note: text(3, 1000),
 });
 
 export function escrowRouter(deps: {

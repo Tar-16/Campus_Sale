@@ -1,5 +1,6 @@
 import type { Config } from '../config.js';
 import type { Db } from '../db.js';
+import { decodeCursor, encodeCursor } from '../lib/cursor.js';
 import { HttpError, badRequest, conflict, forbidden, notFound } from '../lib/httpError.js';
 import type { RateLimitStore } from '../lib/rateLimit.js';
 import { notifyNewMessage, publish } from '../notifications/service.js';
@@ -35,25 +36,6 @@ export function normaliseMessageBody(raw: unknown, maxLength: number): string {
   if (body.length === 0) throw badRequest('message_empty');
   if (body.length > maxLength) throw badRequest('message_too_long', { maxLength });
   return body;
-}
-
-interface Cursor {
-  t: string;
-  id: string;
-}
-
-const encodeCursor = (c: Cursor) => Buffer.from(JSON.stringify(c)).toString('base64url');
-
-function decodeCursor(raw: string): Cursor {
-  try {
-    const c = JSON.parse(Buffer.from(raw, 'base64url').toString('utf8')) as Partial<Cursor>;
-    if (typeof c.t !== 'string' || typeof c.id !== 'string' || Number.isNaN(Date.parse(c.t))) {
-      throw new Error('bad cursor');
-    }
-    return { t: c.t, id: c.id };
-  } catch {
-    throw badRequest('invalid_cursor');
-  }
 }
 
 export class ChatService {
@@ -185,14 +167,13 @@ export class ChatService {
     await this.loadForParticipant(conversationId, userId);
     const limit = Math.min(opts.limit ?? this.deps.config.chat.historyPageSize, 100);
     const cursor = opts.cursor ? decodeCursor(opts.cursor) : null;
-    const before = cursor ? new Date(cursor.t) : null;
 
     const rows = await this.db.message.findMany({
       where: {
         conversationId,
-        ...(cursor && before
+        ...(cursor
           ? {
-              OR: [{ createdAt: { lt: before } }, { createdAt: before, id: { lt: cursor.id } }],
+              OR: [{ createdAt: { lt: cursor.t } }, { createdAt: cursor.t, id: { lt: cursor.id } }],
             }
           : {}),
       },
@@ -204,8 +185,7 @@ export class ChatService {
     const last = items.at(-1);
     return {
       items: items.map(serializeMessage),
-      nextCursor:
-        hasMore && last ? encodeCursor({ t: last.createdAt.toISOString(), id: last.id }) : null,
+      nextCursor: hasMore && last ? encodeCursor(last.createdAt, last.id) : null,
     };
   }
 

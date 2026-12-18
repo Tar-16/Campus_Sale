@@ -1,6 +1,7 @@
 import cookieParser from 'cookie-parser';
 import cors from 'cors';
 import express, { type ErrorRequestHandler } from 'express';
+import helmet from 'helmet';
 import { ZodError } from 'zod';
 import { OtpService } from './auth/otpService.js';
 import { authRouter } from './auth/routes.js';
@@ -25,6 +26,9 @@ import { mockGatewayRouter, paymentsRouter, webhooksRouter } from './payments/ro
 import type { PaymentService } from './payments/service.js';
 import type { StorageProvider } from './storage/provider.js';
 
+/** Room for the longest listing description (4000 characters) in any script. */
+const JSON_BODY_LIMIT = '32kb';
+
 export interface AppDeps {
   config: Config;
   db: Db;
@@ -47,6 +51,11 @@ export interface AppDeps {
   serveUploadsFrom?: { urlPrefix: string; directory: string };
 }
 
+const isClientError = (err: unknown): err is { status: number } => {
+  const status = (err as { status?: unknown } | null)?.status;
+  return typeof status === 'number' && status >= 400 && status < 500;
+};
+
 export function createApp({
   config,
   db,
@@ -60,13 +69,29 @@ export function createApp({
   serveUploadsFrom,
 }: AppDeps) {
   const app = express();
-  app.disable('x-powered-by');
+  // Decides what req.ip is, which the per-IP rate limiter keys on. Off unless
+  // TRUST_PROXY says a proxy is really there: trusting X-Forwarded-For without
+  // one would let a client pick a new IP for every request.
+  app.set('trust proxy', config.trustProxy);
+
+  // This origin serves JSON and images, never a page, so the policy can be as
+  // strict as it gets: nothing may load, run or frame it.
+  app.use(
+    helmet({
+      contentSecurityPolicy: {
+        useDefaults: false,
+        directives: { defaultSrc: ["'none'"], frameAncestors: ["'none'"] },
+      },
+      // Only meaningful over HTTPS, and a nuisance if cached for localhost.
+      strictTransportSecurity: config.env === 'production',
+    }),
+  );
 
   // Only the web app's origin may call the API with cookies.
   app.use(cors({ origin: config.webOrigin, credentials: true }));
   // Before express.json(): webhook signatures are checked on the raw bytes.
   app.use(webhooksRouter(payments));
-  app.use(express.json({ limit: '10kb' }));
+  app.use(express.json({ limit: JSON_BODY_LIMIT }));
   app.use(cookieParser());
 
   app.get('/health', (_req, res) => {
@@ -95,9 +120,9 @@ export function createApp({
         immutable: true,
         maxAge: '365d',
         index: false,
-        // Nothing here should be executed or interpreted by the browser; the
-        // uploads are images and are served as the type stored with them.
-        setHeaders: (res) => res.setHeader('X-Content-Type-Options', 'nosniff'),
+        // The web app is another origin and shows these in <img>; helmet's
+        // default (same-origin) would block them. nosniff is already set.
+        setHeaders: (res) => res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin'),
       }),
     );
   }
@@ -114,6 +139,10 @@ export function createApp({
   app.use(moderationRouter({ config, db, moderation: new ModerationService(db, sessions) }));
   app.use(listingsRouter({ config, db, storage }));
 
+  app.use((_req, res) => {
+    res.status(404).json({ error: 'not_found' });
+  });
+
   // Express identifies error handlers by their 4-argument signature.
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const onError: ErrorRequestHandler = (err, _req, res, _next) => {
@@ -123,8 +152,12 @@ export function createApp({
       res.status(expected.status).json({ error: expected.code, ...expected.extra });
     } else if (err instanceof ZodError) {
       res.status(400).json({ error: 'invalid_request', issues: err.issues.map((i) => i.message) });
-    } else if ((err as { type?: string }).type === 'entity.parse.failed') {
-      res.status(400).json({ error: 'invalid_request' });
+    } else if (isClientError(err)) {
+      // Raised by Express and body-parser before a route runs: malformed JSON, a
+      // body over the limit, an unknown charset, a broken %-escape in the URL.
+      res
+        .status(err.status)
+        .json({ error: err.status === 413 ? 'payload_too_large' : 'invalid_request' });
     } else {
       console.error(err);
       res.status(500).json({ error: 'internal_error' });

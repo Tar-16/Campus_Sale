@@ -20,6 +20,7 @@
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.6",
     "express": "^5.3.0",
+    "helmet": "^9.0.0",
     "ioredis": "^6.1.0",
     "jose": "^6.2.18",
     "multer": "^2.5.0",

@@ -1,13 +1,14 @@
 import { z } from 'zod';
+import { text } from '../lib/text.js';
 import { LISTING_SORTS } from './search.js';
 
 /** ₹1 to ₹10,00,000, in paise. A free item is a giveaway, not a listing. */
 const MIN_PRICE_PAISE = 100;
 const MAX_PRICE_PAISE = 100_000_000;
 
-const title = z.string().trim().min(3).max(120);
-const description = z.string().trim().min(10).max(4000);
-const location = z.string().trim().min(2).max(120);
+const title = text(3, 120);
+const description = text(10, 4000);
+const location = text(2, 120);
 const pricePaise = z.coerce.number().int().min(MIN_PRICE_PAISE).max(MAX_PRICE_PAISE);
 const condition = z.enum(['NEW', 'LIKE_NEW', 'GOOD', 'FAIR']);
 const categorySlug = z
@@ -25,9 +26,15 @@ const categorySlug = z
 const sellBy = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/, 'sellBy must be a date as YYYY-MM-DD')
-  .refine((s) => !Number.isNaN(Date.parse(`${s}T00:00:00Z`)), 'sellBy must be a real date')
+  .refine(isRealDay, 'sellBy must be a real date')
   .transform((s) => new Date(`${s}T00:00:00Z`))
   .refine((d) => d.getTime() >= startOfTodayUtc(), 'sellBy must not be in the past');
+
+/** Round-trips the day: JavaScript would otherwise read 31 February as 3 March. */
+function isRealDay(s: string): boolean {
+  const d = new Date(`${s}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().startsWith(s);
+}
 
 function startOfTodayUtc(): number {
   const now = new Date();
@@ -96,7 +103,7 @@ const boolish = z
 
 export const searchQuery = z
   .object({
-    q: z.string().trim().max(120).optional(),
+    q: text(0, 120).optional(),
     category: categorySlug.optional(),
     minPrice: z.coerce.number().int().nonnegative().max(MAX_PRICE_PAISE).optional(),
     maxPrice: z.coerce.number().int().nonnegative().max(MAX_PRICE_PAISE).optional(),
