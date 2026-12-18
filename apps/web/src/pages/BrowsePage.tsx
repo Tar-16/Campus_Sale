@@ -13,6 +13,7 @@ import {
   LinkButton,
   Page,
   controlClass,
+  selectClass,
   useDocumentTitle,
 } from '../components/ui';
 import { useAuth } from '../lib/auth';
@@ -274,7 +275,7 @@ export function BrowsePage() {
               aria-label="Sort by"
               value={sort}
               onChange={(e) => update({ sort: e.target.value })}
-              className={`select-arrow h-11 ${controlClass}`}
+              className={`h-11 ${selectClass}`}
             >
               {(Object.entries(SORT_LABELS) as [ListingSort, string][])
                 // "Best match" only means something once there is something to match.
