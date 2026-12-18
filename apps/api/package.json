@@ -11,7 +11,8 @@
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
     "make-admin": "tsx --env-file=../../.env src/scripts/makeAdmin.ts",
-    "db:seed": "tsx --env-file=../../.env src/scripts/seed.ts"
+    "db:seed": "tsx --env-file=../../.env src/scripts/seed.ts",
+    "demo:reset": "tsx --env-file=../../.env src/scripts/demo/reset.ts"
   },
   "dependencies": {
     "@prisma/adapter-pg": "7.10.1",
