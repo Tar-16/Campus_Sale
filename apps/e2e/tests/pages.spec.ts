@@ -5,7 +5,11 @@ import { signIn } from './helpers';
 // Every page at phone width, filled with the demo data: nothing may fail to
 // load, stick out sideways, or break a WCAG A/AA rule that axe can check.
 
-test.use({ viewport: { width: 375, height: 812 } });
+test.use({
+  viewport: { width: 375, height: 812 },
+  // Without it axe can measure a button halfway through its colour transition.
+  contextOptions: { reducedMotion: 'reduce' },
+});
 
 async function expectGoodPage(page: Page, path: string) {
   await page.goto(path);

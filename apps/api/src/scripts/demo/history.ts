@@ -17,6 +17,7 @@ import { MockPaymentProvider } from '../../payments/mock/provider.js';
 import { PaymentService } from '../../payments/service.js';
 import type { StorageProvider } from '../../storage/provider.js';
 import { type Handle, insertCatalogue, insertListing } from '../catalogue.js';
+import type { DemoPhotos } from '../demoPhotos.js';
 import { SimulatedClock, backdated } from './clock.js';
 
 // Everything the demo shows, on top of the seed catalogue. Orders are not
@@ -49,6 +50,7 @@ export async function buildDemo(deps: {
   db: Db;
   config: Config;
   storage: StorageProvider;
+  photos: DemoPhotos;
 }): Promise<DemoSummary> {
   const clock = new SimulatedClock();
   const db = backdated(deps.db, clock);
@@ -81,7 +83,7 @@ export async function buildDemo(deps: {
   // --- People and listings ----------------------------------------------------
 
   clock.hoursAgo(32 * 24);
-  const catalogue = await insertCatalogue(db, deps.storage, domain);
+  const catalogue = await insertCatalogue(db, deps.storage, domain, deps.photos);
   const people = new Map<Person, string>(catalogue.users);
   const emailOf = (p: Person) => `${p}@${domain}`;
   for (const { handle, name } of EXTRA_USERS) {
@@ -403,7 +405,12 @@ export async function buildDemo(deps: {
     item: Omit<Parameters<typeof insertListing>[2], 'sellerId' | 'createdAt'>,
   ) => {
     clock.hoursAgo(hoursAgo);
-    return insertListing(db, deps.storage, { ...item, sellerId: id(seller), createdAt: now() });
+    return insertListing(
+      db,
+      deps.storage,
+      { ...item, sellerId: id(seller), createdAt: now() },
+      deps.photos,
+    );
   };
 
   const phone = await extraListing('vikram', 120, {

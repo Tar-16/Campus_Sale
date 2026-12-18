@@ -4,6 +4,7 @@ import { loadConfig } from '../../config.js';
 import { createDb, type Db } from '../../db.js';
 import { LocalDiskStorage } from '../../storage/localDisk.js';
 import type { StorageProvider } from '../../storage/provider.js';
+import { demoPhotosFromEnv } from '../demoPhotos.js';
 import { assertLocalDatabase } from './guard.js';
 import { buildDemo } from './history.js';
 
@@ -14,10 +15,12 @@ import { buildDemo } from './history.js';
  *
  * Everything in the database goes, real accounts included. It runs only when
  * DATABASE_URL points at localhost (see guard.ts). The API may stay running.
+ * DEMO_PHOTOS=generated swaps the photographs for plain coloured tiles.
  */
 async function main() {
   const target = assertLocalDatabase(process.env.DATABASE_URL);
   const config = loadConfig();
+  const photos = demoPhotosFromEnv();
   console.log(`Erasing "${target.database}" on ${target.host}:${target.port}…`);
 
   const storage = new LocalDiskStorage(
@@ -44,7 +47,7 @@ async function main() {
   // A new client: the old one's connections knew the dropped tables.
   const fresh = createDb(config.databaseUrl);
   try {
-    const demo = await buildDemo({ db: fresh, config, storage });
+    const demo = await buildDemo({ db: fresh, config, storage, photos });
     const orders = Object.entries(demo.orders).map(([status, n]) => `${n} ${status}`);
     console.log(
       [
