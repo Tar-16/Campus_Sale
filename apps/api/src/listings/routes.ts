@@ -5,13 +5,11 @@ import type { Db } from '../db.js';
 import { requireAuth } from '../auth/middleware.js';
 import { HttpError, badRequest, conflict, forbidden, notFound } from '../lib/httpError.js';
 import type { StorageProvider } from '../storage/provider.js';
+import { ACTIVE_ORDER_STATUSES } from '../orders/stateMachine.js';
 import { MAX_IMAGES_PER_LISTING, detectImageType } from './images.js';
 import { toPublicListing, toPublicSummary } from './serialize.js';
 import { searchListings } from './search.js';
 import { createListingBody, searchQuery, updateListingBody, uuidParam } from './validation.js';
-
-/** Order statuses that hold a listing; mirrors the partial unique index. */
-const ACTIVE_ORDER_STATUSES = ['pending_payment', 'paid_held', 'disputed', 'reserved'] as const;
 
 const listingInclude = {
   seller: { select: { id: true, name: true } },
@@ -181,7 +179,13 @@ export function listingsRouter(deps: { config: Config; db: Db; storage: StorageP
     });
     if (activeOrders > 0) throw conflict('listing_has_active_order');
 
-    await db.listing.update({ where: { id }, data: { status: 'REMOVED' } });
+    // Conditional: an order created after the count above has already flipped the
+    // listing to RESERVED in its own transaction, and must win.
+    const removed = await db.listing.updateMany({
+      where: { id, status: { not: 'RESERVED' } },
+      data: { status: 'REMOVED' },
+    });
+    if (removed.count === 0) throw conflict('listing_has_active_order');
     res.status(204).end();
   });
 

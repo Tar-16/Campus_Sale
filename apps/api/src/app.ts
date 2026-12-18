@@ -11,6 +11,8 @@ import type { EmailSender } from './email/sender.js';
 import { HttpError } from './lib/httpError.js';
 import { type RateLimitStore, rateLimit } from './lib/rateLimit.js';
 import { listingsRouter, uploadErrorToHttpError } from './listings/routes.js';
+import { ordersRouter } from './orders/routes.js';
+import type { OrderScheduler } from './orders/timeouts.js';
 import type { StorageProvider } from './storage/provider.js';
 
 export interface AppDeps {
@@ -19,6 +21,8 @@ export interface AppDeps {
   emailSender: EmailSender;
   rateLimitStore: RateLimitStore;
   storage: StorageProvider;
+  /** Schedules order timeouts (BullMQ in production). */
+  orderScheduler: OrderScheduler;
   /**
    * Serves stored images straight off the filesystem, for the local-disk
    * provider only. A cloud provider serves its own URLs and passes nothing here,
@@ -33,6 +37,7 @@ export function createApp({
   emailSender,
   rateLimitStore,
   storage,
+  orderScheduler,
   serveUploadsFrom,
 }: AppDeps) {
   const app = express();
@@ -76,6 +81,9 @@ export function createApp({
     );
   }
 
+  // Before the listings router: that one applies requireAuth to everything that
+  // reaches it, and orders do their own auth.
+  app.use(ordersRouter({ config, db, storage, scheduler: orderScheduler }));
   app.use(listingsRouter({ config, db, storage }));
 
   // Express identifies error handlers by their 4-argument signature.

@@ -24,19 +24,27 @@ these phases implement are in [order-state-machine.md](order-state-machine.md).
 
 ## Phase: Orders
 
-- [ ] Order creation reserves the listing (the partial unique index is the guard).
-- [ ] The full state machine as a single transition function, with every illegal
-      transition rejected: escrow and cash paths, handover confirmation by both sides.
-- [ ] Timeout sweeper for payment timeout and cash reservation timeout.
-- [ ] Buyer and seller order pages, handover code entry.
-- [ ] Tests: every legal transition, a sample of illegal ones, concurrent buyers on one
-      listing, cash disclaimer required before `reserved`.
+- [x] Order creation reserves the listing (the partial unique index is the guard; a
+      losing racer gets a clean 409).
+- [x] The full state machine as a single transition function (`orderTransition`), with
+      every illegal transition and wrong actor rejected: escrow and cash paths, handover
+      confirmation by both sides, row lock plus listing update plus `audit_log` row in one
+      transaction.
+- [x] Timeout jobs on BullMQ for payment timeout and cash reservation timeout, idempotent,
+      plus a periodic sweep for jobs that were lost.
+- [x] Buy flow (escrow or cash with disclaimer) and My Orders page with Buying/Selling tabs;
+      actions come from the API's `allowedEvents`. Handover code entry moved to Payments,
+      since escrow orders cannot reach `paid_held` until payment capture exists.
+- [x] Tests: every legal and illegal transition, wrong actors, concurrent buyers and
+      concurrent events on real Postgres, cash disclaimer required, job idempotency (#4).
 
 ## Phase: Payments + Escrow (mock provider)
 
 - [ ] `PaymentProvider` interface and `MockPaymentProvider` (`PAYMENT_PROVIDER=mock`):
       fake checkout page, signed mock webhook.
 - [ ] Webhook endpoint: signature verification, idempotent on provider event id.
+- [ ] Replace the placeholder "Pay" button; 6-digit handover code entry for escrow
+      handover (moved from Orders); auto-release job after the dispute window.
 - [ ] Ledger entries for capture, release, platform fee and refund, balanced per group.
 - [ ] Dispute flow and admin decision (refund or release).
 - [ ] Tests: duplicate webhooks change nothing, a bad signature is rejected, debits equal

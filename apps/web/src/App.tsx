@@ -6,6 +6,7 @@ import { ListingDetailPage } from './pages/ListingDetailPage';
 import { ListingFormPage } from './pages/ListingFormPage';
 import { LoginPage } from './pages/LoginPage';
 import { MyListingsPage } from './pages/MyListingsPage';
+import { MyOrdersPage } from './pages/MyOrdersPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { WishlistPage } from './pages/WishlistPage';
 
@@ -56,6 +57,7 @@ export function App() {
         <Route path="listings/:id" element={<ListingDetailPage />} />
         <Route path="listings/:id/edit" element={<ListingFormPage mode="edit" />} />
         <Route path="my-listings" element={<MyListingsPage />} />
+        <Route path="orders" element={<MyOrdersPage />} />
         <Route path="wishlist" element={<WishlistPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>

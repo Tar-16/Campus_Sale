@@ -21,6 +21,7 @@
 //      20260106000000_refresh_grace_invariants (refresh-token grace window)
 //      20260108000000_listings_invariants (categories seed, search indexes,
 //                                          image and wishlist constraints)
+//      20260110000000_orders_invariants   (audit_log append-only + actor CHECK)
 //  - No business logic here: the state machine's legal TRANSITIONS are enforced
 //    by application code later; this schema only guarantees the states exist and
 //    that a few invariants cannot be violated no matter what the app does.
@@ -94,6 +95,15 @@ enum LedgerAccount {
   PLATFORM_REVENUE // platform fee income
 }
 
+/// Who triggered an order event. The party roles are relative to the order:
+/// the same user is `buyer` on one order and `seller` on another.
+enum AuditActor {
+  buyer
+  seller
+  system // timeout jobs and payment webhooks
+  admin // dispute decisions
+}
+
 enum LedgerDirection {
   DEBIT
   CREDIT
@@ -127,6 +137,7 @@ model User {
   sellerOrders  Order[]        @relation("OrderSeller")
   refreshTokens RefreshToken[]
   wishlist      WishlistItem[]
+  auditEntries  AuditLog[]
 
   @@map("users")
 }
@@ -321,6 +332,7 @@ model Order {
   seller        User           @relation("OrderSeller", fields: [sellerId], references: [id])
   ledgerEntries LedgerEntry[]
   webhookEvents WebhookEvent[]
+  auditLog      AuditLog[]
 
   // Plain (non-unique) indexes; the partial UNIQUE index is in the [raw SQL] migration.
   @@index([listingId])
@@ -329,6 +341,39 @@ model Order {
   // Supports timeout sweepers: "find active orders past their deadline".
   @@index([status, expiresAt])
   @@map("orders")
+}
+
+// -----------------------------------------------------------------------------
+// audit_log: APPEND-ONLY record of every order event.
+//
+// Written by orders/stateMachine.ts in the SAME transaction as the status change
+// it describes, so the log and the order can never disagree. One row per event,
+// including events that do not change the status (one side confirming the
+// handover records `from_status = to_status`). Order creation is logged with a
+// null from_status.
+//
+// Constraints in [raw SQL]:
+//  * UPDATE, DELETE and TRUNCATE are rejected by a trigger, as for the ledger.
+//  * actor_id is null exactly when actor_type = 'system'.
+// -----------------------------------------------------------------------------
+model AuditLog {
+  id         String       @id @default(uuid()) @db.Uuid
+  orderId    String       @map("order_id") @db.Uuid
+  /// The state-machine event name, e.g. "cancel" or "payment_timeout".
+  event      String
+  fromStatus OrderStatus? @map("from_status")
+  toStatus   OrderStatus  @map("to_status")
+  actorType  AuditActor   @map("actor_type")
+  actorId    String?      @map("actor_id") @db.Uuid
+  metadata   Json?
+  createdAt  DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  order Order @relation(fields: [orderId], references: [id])
+  /// Restrict: the log is append-only, so SET NULL (an UPDATE) could never run.
+  actor User? @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([orderId, createdAt])
+  @@map("audit_log")
 }
 
 // -----------------------------------------------------------------------------

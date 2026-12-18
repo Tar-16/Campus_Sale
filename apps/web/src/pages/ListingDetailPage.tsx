@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
+import { BuyPanel } from '../components/BuyPanel';
 import { CoverImage } from '../components/ListingCard';
 import { Badge, Button, Card, EmptyState, Loading } from '../components/ui';
 import { ApiError } from '../lib/api';
@@ -154,23 +155,20 @@ export function ListingDetailPage() {
               </div>
             </Card>
           ) : (
-            <div className="flex flex-wrap gap-2">
-              <Button
-                variant={saved ? 'secondary' : 'primary'}
-                disabled={toggleSaved.isPending || wishlist.isPending}
-                aria-pressed={saved}
-                onClick={() => toggleSaved.mutate()}
-              >
-                {saved ? '♥ Saved' : '♡ Save for later'}
-              </Button>
+            <div className="space-y-3">
+              <BuyPanel listing={item} />
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  variant={saved ? 'secondary' : 'primary'}
+                  disabled={toggleSaved.isPending || wishlist.isPending}
+                  aria-pressed={saved}
+                  onClick={() => toggleSaved.mutate()}
+                >
+                  {saved ? '♥ Saved' : '♡ Save for later'}
+                </Button>
+              </div>
             </div>
           )}
-
-          {/* Buying is the next phase; saying so beats a button that does nothing. */}
-          <p className="text-xs text-slate-500">
-            Ordering and payment arrive in the next phase. For now, save what you want and note
-            where to meet.
-          </p>
         </div>
       </div>
     </div>

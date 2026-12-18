@@ -5,6 +5,7 @@ import { Button } from './ui';
 const NAV = [
   { to: '/', label: 'Browse', end: true },
   { to: '/my-listings', label: 'My listings', end: false },
+  { to: '/orders', label: 'Orders', end: false },
   { to: '/wishlist', label: 'Saved', end: false },
 ];
 
