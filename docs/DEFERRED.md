@@ -100,8 +100,38 @@ Tick an item off when it is done, and add a short note or link to the commit.
   - *To do:* structured request logs with request IDs (for example pino), basic metrics such as request latency and job failures, and a health check endpoint for each dependency.
 
 - [ ] **Deployment**
-  - *To do:* deploy the API, web app, Postgres and Redis to a free or cheap host, set `trust proxy` correctly for the rate limiter, and put the live demo URL with a demo account in the README.
+  - *To do:* deploy the API, web app, Postgres and Redis to a free or cheap host, set `TRUST_PROXY` to match the host's proxy (supported since the Polish phase, off by default) so the rate limiter sees real client addresses, and put the live demo URL with a demo account in the README.
 
 - [ ] **Rate limiter behaviour when Redis is down**
   - *Current:* fails open (OTP limits are still enforced in Postgres).
   - *To do:* decide per route whether to fail open or closed, document it in the auth ADR.
+
+- [ ] **Screenshots and a demo video**
+  - *Current:* the README has placeholders.
+  - *To do:* run `npm run demo:reset`, take the screenshots, record the escrow flow.
+
+## Security
+
+Left open by the security pass in the Polish phase.
+
+- [ ] **`npm audit`: ReDoS in `effect`, through the Prisma CLI**
+  - *What:* `prisma` 7.10.1 depends on `@prisma/config`, which depends on `effect` 3.20.0
+    ([GHSA-7589-6fvf-x4pw](https://github.com/advisories/GHSA-7589-6fvf-x4pw), high). npm
+    counts it as three findings, one per package in the chain.
+  - *Why it is open:* the only fix npm offers is going back to Prisma 6.12, and npm
+    `overrides` did not take effect on it.
+  - *Exposure:* low. The CLI uses it to read our own `prisma.config.ts`; the API does not
+    import it and no request reaches it. `npm audit --omit=dev` still lists it, because
+    `prisma` is an optional peer dependency of `@prisma/client`.
+  - *To do:* upgrade when a Prisma release moves to a fixed `effect`.
+
+- [ ] **A general rate limit for signed-in users**
+  - *Current:* login is limited per IP and chat per user. Creating listings, orders,
+    reports and uploads is not limited.
+  - *To do:* a per-user limit on writes, using the existing `RateLimitStore`.
+
+- [ ] **Security headers for the web app**
+  - *Current:* the API sends a strict Content-Security-Policy and the other helmet headers.
+    The web app is static files with no server of its own here, so it has none.
+  - *To do:* set a CSP, `frame-ancestors` and `nosniff` at whatever hosts the files. The
+    policy has to allow the API's origin for requests, WebSockets and images.

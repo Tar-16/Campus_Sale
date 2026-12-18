@@ -74,7 +74,31 @@ these phases implement are in [order-state-machine.md](order-state-machine.md).
 
 ## Phase: Polish + Docs
 
-- [ ] README with setup, screenshots, architecture and the concurrency story.
-- [x] Seed script with demo data (landed with Listings + Search: `npm run db:seed`).
-- [ ] Empty, loading and error states; accessibility pass; mobile check.
-- [ ] ADRs for the decisions worth explaining; update DEFERRED.md with what was cut.
+- [x] UI pass: shared page, header, button, skeleton and error components on every page;
+      empty states; error toasts; a 404 page; a landing page for logged-out visitors that
+      explains escrow in four steps.
+- [x] Mobile and accessibility: every page is checked at 375px for overflow and with
+      axe (WCAG A/AA rules) in CI.
+- [x] Playwright test of the whole escrow flow in two browsers, with its own API, web build
+      and database; runs in CI. CI actions moved to v5.
+- [x] Security pass: helmet, CORS origin and trusted proxies from config, validation on
+      every route with a test that sends malformed input to each one, no secrets or uploads
+      in git, `npm audit` reviewed.
+- [x] `npm run demo:reset`: erases the local database and rebuilds it with orders in every
+      state, disputes, reviews, chats and reports. Refuses any host but localhost.
+      (`npm run db:seed` still adds listings only.)
+- [x] README with architecture, the state machine, the concurrency story and setup.
+- [x] ADRs for the decisions worth explaining (0001 to 0003); DEFERRED.md updated (#PR_NUMBER).
+
+## Skipped or only partly done
+
+Ticked above, but worth being plain about:
+
+- **Screenshots and the demo video** are placeholders in the README.
+- **The accessibility check is automated only.** axe finds a part of the problems; nobody has
+  gone through the app with a screen reader.
+- **One `npm audit` advisory is open**, in the Prisma CLI's dependencies.
+- **Payments and payouts are simulated**, and nothing is deployed.
+
+The accessibility pass aside, these are tracked in [DEFERRED.md](DEFERRED.md), along
+with everything cut from the original scope.

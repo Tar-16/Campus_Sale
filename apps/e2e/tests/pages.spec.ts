@@ -9,6 +9,11 @@ test.use({ viewport: { width: 375, height: 812 } });
 
 async function expectGoodPage(page: Page, path: string) {
   await page.goto(path);
+  await expectGood(page, path);
+}
+
+/** The same checks on whatever page is open. */
+async function expectGood(page: Page, path: string) {
   await expect(page.locator('h1')).toBeVisible();
   // Skeletons announce themselves as a status that says "Loading…".
   await expect(page.getByText(/^(Loading|Searching|Opening)/)).toHaveCount(0);
@@ -31,7 +36,7 @@ async function expectGoodPage(page: Page, path: string) {
 /** Where the first link on `from` whose address starts with `prefix` leads. */
 async function firstLink(page: Page, from: string, prefix: string) {
   await page.goto(from);
-  const link = page.locator(`main a[href^="${prefix}"]`).first();
+  const link = page.locator(`main a[href^="${prefix}"]:not([href$="/new"])`).first();
   return (await link.getAttribute('href'))!;
 }
 
@@ -55,9 +60,21 @@ test('a student’s pages', async ({ page }) => {
     await firstLink(page, '/orders?tab=buying', '/orders/'),
     await firstLink(page, '/orders?tab=selling', '/orders/'),
     await firstLink(page, '/messages', '/messages/'),
+    await firstLink(page, await firstLink(page, '/', '/listings/'), '/users/'),
   ]) {
     await expectGoodPage(page, path);
   }
+
+  await page.goto('/my-listings');
+  await page.getByRole('link', { name: 'Edit' }).first().click();
+  await expect(page.getByRole('heading', { name: 'Edit listing' })).toBeVisible();
+  await expectGood(page, 'the edit form');
+
+  // Only a payment attempt has a checkout page; the demo has one order to pay.
+  await page.goto('/orders?tab=buying');
+  await page.getByRole('button', { name: /^Pay ₹/ }).click();
+  await expect(page.getByText('Mock checkout')).toBeVisible();
+  await expectGood(page, 'the checkout');
 });
 
 test('the admin’s pages', async ({ page }) => {

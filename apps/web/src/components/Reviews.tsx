@@ -13,6 +13,7 @@ export function RatingBadge({ rating }: { rating: Rating }) {
       : `Rated ${rating.average.toFixed(1)} out of 5 from ${rating.count} review${rating.count === 1 ? '' : 's'}`;
   return (
     <span
+      role="img"
       aria-label={label}
       className={`text-xs font-medium ${rating.count === 0 ? 'text-slate-500' : 'text-amber-700'}`}
     >
@@ -23,7 +24,7 @@ export function RatingBadge({ rating }: { rating: Rating }) {
 
 export function Stars({ value }: { value: number }) {
   return (
-    <span aria-label={`${value} out of 5 stars`} className="text-amber-500">
+    <span role="img" aria-label={`${value} out of 5 stars`} className="text-amber-500">
       <span aria-hidden="true">
         {'★'.repeat(value)}
         <span className="text-slate-300">{'★'.repeat(5 - value)}</span>
