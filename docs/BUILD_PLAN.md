@@ -57,11 +57,20 @@ these phases implement are in [order-state-machine.md](order-state-machine.md).
 
 ## Phase: Chat + Trust
 
-- [ ] Per-order chat (polling first; realtime only if time allows).
-- [ ] Reviews after a completed order, one per party per order.
-- [ ] Reports and a minimal admin queue.
-- [ ] Tests: only the two parties to an order can read or post in its chat; a review
-      requires a completed order.
+- [x] Realtime chat on Socket.IO (instead of polling): one conversation per order plus a
+      "message seller" conversation per buyer per listing. Sockets authenticate with the
+      access token and handle its expiry; only participants can join or read; messages
+      are persisted, validated, length-limited and rate-limited; history is cursor-paged.
+      See [ADR 0003](adr/0003-realtime-and-moderation.md).
+- [x] In-app notifications (order status changes, new messages, disputes): written in the
+      event's transaction, pushed over the socket, listed over REST; bell with unread count.
+- [x] Reviews after a completed order, one per party per order, 1-5 stars plus text; the
+      seller's average and count on listings, search results and profiles.
+- [x] Reports on listings and users, and an admin moderation page: hide/restore listings,
+      ban/unban users. A ban cuts off the live session, refresh tokens and sockets.
+- [x] Tests: socket auth and token expiry, room permissions, history access, review
+      eligibility and uniqueness, report and ban effects including a banned user's live
+      session and socket being cut off, plus the new database constraints (#6).
 
 ## Phase: Polish + Docs
 
