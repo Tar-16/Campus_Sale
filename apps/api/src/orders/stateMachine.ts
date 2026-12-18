@@ -8,6 +8,7 @@ import type {
   PaymentMode,
 } from '../generated/prisma/enums.js';
 import { HttpError } from '../lib/httpError.js';
+import { applyEscrowEffects } from '../payments/escrowEffects.js';
 
 // The order state machine from docs/order-state-machine.md, as data.
 //
@@ -70,6 +71,23 @@ interface Transition {
   guard?: (order: Order, now: Date) => string | null;
   /** Extra columns written with the status change. */
   apply?: (order: Order, now: Date, config: Config) => Prisma.OrderUpdateInput;
+  /**
+   * Proof the event needs beyond "the right actor asked", supplied by server
+   * code through TransitionOptions and never by an HTTP body:
+   *  - payment: the payment being captured (payments/service.ts);
+   *  - handover_code: the buyer's code matched (escrow/handover.ts). Without it
+   *    a seller could complete an order through POST /orders/:id/events.
+   */
+  requires?: 'payment' | 'handover_code';
+}
+
+export interface TransitionOptions {
+  /** For payment_captured: the payment row being applied. */
+  paymentId?: string;
+  /** For confirm_handover: set by escrow/handover.ts once the code matched. */
+  handoverCodeVerified?: boolean;
+  /** Stored on the audit row, e.g. a dispute reason or an admin's note. */
+  metadata?: Record<string, string>;
 }
 
 const isDue = (deadline: Date | null, now: Date) => deadline !== null && deadline <= now;
@@ -82,6 +100,7 @@ export const TRANSITIONS: readonly Transition[] = [
     event: 'payment_captured',
     to: 'paid_held',
     actors: ['system'],
+    requires: 'payment',
     // The dispute window starts when the money is held.
     apply: (_o, now, config) => ({
       disputeDeadlineAt: new Date(now.getTime() + config.orders.disputeWindowDays * 86_400_000),
@@ -97,12 +116,15 @@ export const TRANSITIONS: readonly Transition[] = [
   },
   { mode: 'ESCROW', from: 'pending_payment', event: 'cancel', to: 'cancelled', actors: ['buyer'] },
   {
+    // The buyer confirms by handing over their 6-digit code; the seller confirms
+    // by entering it. One event, by the seller, with the code as proof.
     mode: 'ESCROW',
     from: 'paid_held',
     event: 'confirm_handover',
     to: 'completed',
-    actors: ['buyer', 'seller'],
-    bothConfirm: true,
+    actors: ['seller'],
+    requires: 'handover_code',
+    apply: (_o, now) => ({ buyerConfirmedAt: now, sellerConfirmedAt: now }),
   },
   {
     mode: 'ESCROW',
@@ -218,6 +240,7 @@ export async function orderTransition(
   orderId: string,
   event: OrderEvent,
   actor: Actor,
+  options: TransitionOptions = {},
 ): Promise<TransitionResult> {
   const now = (ctx.now ?? (() => new Date()))();
 
@@ -240,6 +263,12 @@ export async function orderTransition(
 
     const blocked = transition.guard?.(order, now);
     if (blocked) throw new OrderTransitionError(blocked, 409, { status: order.status, event });
+    if (transition.requires === 'payment' && !options.paymentId) {
+      throw new OrderTransitionError('payment_required', 409, { event });
+    }
+    if (transition.requires === 'handover_code' && !options.handoverCodeVerified) {
+      throw new OrderTransitionError('handover_code_required', 409, { event });
+    }
 
     const data: Prisma.OrderUpdateInput = { ...transition.apply?.(order, now, ctx.config) };
     let to = transition.to;
@@ -265,6 +294,20 @@ export async function orderTransition(
       });
     }
 
+    // Money follows the status, in this transaction (payments/escrowEffects.ts).
+    const money =
+      statusChanged || event === 'payment_captured'
+        ? await applyEscrowEffects(tx, {
+            order,
+            event,
+            to,
+            now,
+            config: ctx.config,
+            paymentId: options.paymentId,
+          })
+        : {};
+
+    const metadata = { ...money, ...options.metadata };
     await tx.auditLog.create({
       data: {
         orderId,
@@ -273,6 +316,9 @@ export async function orderTransition(
         toStatus: to,
         actorType: role,
         actorId: actor.type === 'user' ? actor.userId : null,
+        ...(Object.keys(metadata).length > 0
+          ? { metadata: metadata as Prisma.InputJsonObject }
+          : {}),
       },
     });
 

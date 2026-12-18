@@ -67,11 +67,23 @@ function order(
   );
 }
 
+/** One balanced movement: a DEBIT and a CREDIT line in the same group. */
 function ledger(orderId: string, amount: number, key: string) {
   return db.query(
-    `insert into ledger_entries(id,order_id,group_id,entry_type,account,direction,amount_paise,idempotency_key)
-     values (gen_random_uuid(),$1,gen_random_uuid(),'PAYMENT_CAPTURED','ESCROW_HELD','CREDIT',$2,$3)`,
+    `with g as (select gen_random_uuid() as id)
+     insert into ledger_entries(id,order_id,group_id,entry_type,account,direction,amount_paise,idempotency_key)
+     select gen_random_uuid(),$1,g.id,'PAYMENT_CAPTURED',a.account::"LedgerAccount",a.direction::"LedgerDirection",$2,$3 || a.suffix
+     from g, (values ('BUYER','DEBIT',''),('ESCROW_HELD','CREDIT',':credit')) as a(account,direction,suffix)`,
     [orderId, amount, key],
+  );
+}
+
+/** A single ledger line in a group of its own, i.e. an unbalanced movement. */
+function ledgerLine(orderId: string, groupId: string, direction: string, amount: number) {
+  return db.query(
+    `insert into ledger_entries(id,order_id,group_id,entry_type,account,direction,amount_paise,idempotency_key)
+     values (gen_random_uuid(),$1,$2,'PAYMENT_CAPTURED','ESCROW_HELD',$3::"LedgerDirection",$4,$5)`,
+    [orderId, groupId, direction, amount, `line-${crypto.randomUUID()}`],
   );
 }
 
@@ -392,5 +404,132 @@ describe('ledger_entries (append-only)', () => {
   it('rejects a repeated idempotency key', async () => {
     await ledger(orderId, 100, 'dup');
     await expect(ledger(orderId, 100, 'dup')).rejects.toThrow(/ledger_entries_idempotency_key_key/);
+  });
+});
+
+describe('ledger_entries (balanced per group, checked at commit)', () => {
+  let orderId: string;
+  let otherOrderId: string;
+  beforeEach(async () => {
+    for (const assign of [(id: string) => (orderId = id), (id: string) => (otherOrderId = id)]) {
+      const l = await listing();
+      await order(l, 'pending_payment', 'ESCROW');
+      assign(
+        (await db.query<{ id: string }>(`select id from orders where listing_id=$1`, [l])).rows[0]!
+          .id,
+      );
+    }
+  });
+
+  it('rejects a lone line outside a transaction', async () => {
+    await expect(ledgerLine(orderId, crypto.randomUUID(), 'DEBIT', 500)).rejects.toThrow(
+      /unbalanced/,
+    );
+  });
+
+  it('accepts lines inserted one by one when the group balances by COMMIT', async () => {
+    const group = crypto.randomUUID();
+    await db.transaction(async (tx) => {
+      for (const [direction, amount] of [
+        ['DEBIT', 500],
+        ['CREDIT', 300],
+        ['CREDIT', 200],
+      ] as const) {
+        await tx.query(
+          `insert into ledger_entries(id,order_id,group_id,entry_type,account,direction,amount_paise,idempotency_key)
+           values (gen_random_uuid(),$1,$2,'RELEASE_TO_SELLER','ESCROW_HELD',$3::"LedgerDirection",$4,$5)`,
+          [orderId, group, direction, amount, `split-${crypto.randomUUID()}`],
+        );
+      }
+    });
+    const r = await db.query(`select 1 from ledger_entries where group_id=$1`, [group]);
+    expect(r.rows).toHaveLength(3);
+  });
+
+  it('rolls back a transaction whose group does not balance at COMMIT', async () => {
+    const group = crypto.randomUUID();
+    await expect(
+      db.transaction(async (tx) => {
+        await tx.query(
+          `insert into ledger_entries(id,order_id,group_id,entry_type,account,direction,amount_paise,idempotency_key)
+           values (gen_random_uuid(),$1,$2,'REFUND_TO_BUYER','ESCROW_HELD','DEBIT',500,$3),
+                  (gen_random_uuid(),$1,$2,'REFUND_TO_BUYER','BUYER','CREDIT',499,$4)`,
+          [orderId, group, `a-${group}`, `b-${group}`],
+        );
+      }),
+    ).rejects.toThrow(/unbalanced: debits - credits = 1 paise/);
+    const r = await db.query(`select 1 from ledger_entries where group_id=$1`, [group]);
+    expect(r.rows).toHaveLength(0);
+  });
+
+  it('rejects a group that spans two orders', async () => {
+    const group = crypto.randomUUID();
+    await expect(
+      db.query(
+        `insert into ledger_entries(id,order_id,group_id,entry_type,account,direction,amount_paise,idempotency_key)
+         values (gen_random_uuid(),$1,$3,'PAYMENT_CAPTURED','BUYER','DEBIT',500,$4),
+                (gen_random_uuid(),$2,$3,'PAYMENT_CAPTURED','ESCROW_HELD','CREDIT',500,$5)`,
+        [orderId, otherOrderId, group, `x-${group}`, `y-${group}`],
+      ),
+    ).rejects.toThrow(/spans 2 orders/);
+  });
+});
+
+describe('payments', () => {
+  let orderId: string;
+  beforeEach(async () => {
+    const l = await listing();
+    await order(l, 'pending_payment', 'ESCROW');
+    orderId = (await db.query<{ id: string }>(`select id from orders where listing_id=$1`, [l]))
+      .rows[0]!.id;
+  });
+
+  function payment(status: string, o: { amount?: number; capturedAt?: Date | null } = {}) {
+    const id = crypto.randomUUID();
+    return db.query(
+      `insert into payments(id,order_id,provider,provider_payment_id,checkout_url,idempotency_key,amount_paise,status,captured_at,updated_at)
+       values ($1,$2,'mock',$3,'http://x',$4,$5,$6::"PaymentStatus",$7,now())`,
+      [
+        id,
+        orderId,
+        `pay-${id}`,
+        `key-${id}`,
+        o.amount ?? 5000,
+        status,
+        o.capturedAt === undefined ? new Date() : o.capturedAt,
+      ],
+    );
+  }
+
+  it('allows only one captured payment per order', async () => {
+    await payment('captured');
+    await payment('failed', { capturedAt: null });
+    await payment('refund_pending');
+    await expect(payment('captured')).rejects.toThrow(/payments_one_captured_per_order/);
+  });
+
+  it('rejects a non-positive amount', async () => {
+    await expect(payment('created', { amount: 0, capturedAt: null })).rejects.toThrow(
+      /payments_amount_paise_positive/,
+    );
+  });
+
+  it('requires captured_at once money was taken', async () => {
+    await expect(payment('captured', { capturedAt: null })).rejects.toThrow(
+      /payments_captured_at_set/,
+    );
+  });
+
+  it('requires the provider refund id on a refunded payment', async () => {
+    await expect(payment('refunded')).rejects.toThrow(/payments_refund_recorded/);
+  });
+
+  it('rejects negative handover attempts', async () => {
+    await expect(
+      db.query(
+        `insert into handover_codes(order_id,code_hash,attempts,issued_at) values ($1,'h',-1,now())`,
+        [orderId],
+      ),
+    ).rejects.toThrow(/handover_codes_attempts_nonnegative/);
   });
 });

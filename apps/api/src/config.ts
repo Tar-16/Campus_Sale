@@ -55,6 +55,15 @@ const schema = z.object({
   // Signs the mock provider's webhook payloads, so the webhook endpoint verifies
   // signatures in development exactly as it will in production.
   MOCK_WEBHOOK_SECRET: z.string().min(16, 'MOCK_WEBHOOK_SECRET must be at least 16 characters'),
+  // The mock provider sends each webhook twice, the second time after this many
+  // seconds, to behave like a provider retrying a delivery. 0 sends it once.
+  MOCK_WEBHOOK_RETRY_SECONDS: z.coerce.number().int().nonnegative().default(5),
+  // Platform fee taken when escrow is released to the seller, in basis points
+  // (100 = 1%). 0 means no fee; the ledger then has no PLATFORM_FEE line.
+  PLATFORM_FEE_BPS: z.coerce.number().int().min(0).max(10_000).default(0),
+  // Wrong handover codes the seller may enter before the code locks and the
+  // buyer has to show a new one.
+  HANDOVER_MAX_ATTEMPTS: z.coerce.number().int().positive().default(5),
 
   // Orders (docs/order-state-machine.md). Deadlines are config, not constants.
   // An escrow order waiting for payment releases the listing after this long.
@@ -98,7 +107,13 @@ export interface Config {
   jwt: { secret: string; accessTtlMinutes: number };
   hashSecret: string;
   refresh: { ttlDays: number; graceSeconds: number };
-  payments: { provider: 'mock' | 'razorpay'; mockWebhookSecret: string };
+  payments: {
+    provider: 'mock' | 'razorpay';
+    mockWebhookSecret: string;
+    mockWebhookRetrySeconds: number;
+    platformFeeBps: number;
+  };
+  escrow: { handoverMaxAttempts: number };
   cookie: {
     name: string;
     /**
@@ -145,7 +160,13 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     jwt: { secret: e.JWT_SECRET, accessTtlMinutes: e.ACCESS_TOKEN_TTL_MINUTES },
     hashSecret: e.AUTH_HASH_SECRET,
     refresh: { ttlDays: e.REFRESH_TOKEN_TTL_DAYS, graceSeconds: e.REFRESH_GRACE_SECONDS },
-    payments: { provider: e.PAYMENT_PROVIDER, mockWebhookSecret: e.MOCK_WEBHOOK_SECRET },
+    payments: {
+      provider: e.PAYMENT_PROVIDER,
+      mockWebhookSecret: e.MOCK_WEBHOOK_SECRET,
+      mockWebhookRetrySeconds: e.MOCK_WEBHOOK_RETRY_SECONDS,
+      platformFeeBps: e.PLATFORM_FEE_BPS,
+    },
+    escrow: { handoverMaxAttempts: e.HANDOVER_MAX_ATTEMPTS },
     cookie: { name: 'refresh_token', secure: e.NODE_ENV === 'production', sameSite: 'lax' },
     rateLimit: {
       windowSeconds: e.RATE_LIMIT_WINDOW_SECONDS,

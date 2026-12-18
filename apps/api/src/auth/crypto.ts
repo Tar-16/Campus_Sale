@@ -9,7 +9,11 @@ import {
 } from 'node:crypto';
 
 /** HMAC-SHA256, hex. Keyed with a server secret so leaked hashes can't be brute-forced offline. */
-export function hmac(secret: string, purpose: 'otp' | 'refresh', value: string): string {
+export function hmac(
+  secret: string,
+  purpose: 'otp' | 'refresh' | 'handover',
+  value: string,
+): string {
   return createHmac('sha256', secret).update(`${purpose}:${value}`).digest('hex');
 }
 

@@ -6,6 +6,9 @@ import { createDb } from './db.js';
 import { SmtpEmailSender } from './email/sender.js';
 import { RedisRateLimitStore } from './lib/rateLimit.js';
 import { startOrderJobs } from './orders/queue.js';
+import { HttpWebhookDispatcher, MockGateway } from './payments/mock/gateway.js';
+import { createPaymentProvider } from './payments/provider.js';
+import { PaymentService } from './payments/service.js';
 import { LocalDiskStorage } from './storage/localDisk.js';
 
 // Fails fast with a readable message if the environment is misconfigured.
@@ -24,10 +27,32 @@ const db = createDb(config.databaseUrl);
 
 // Order timeouts run in this process. BullMQ needs its own connection: blocking
 // commands with no retry cap, unlike the rate limiter's fail-fast client above.
+// The sweep also retries provider refunds that failed; the PaymentService it
+// needs is built just below, once the scheduler exists.
+const late: { payments?: PaymentService } = {};
 const orderJobs = await startOrderJobs(
   { db, config },
   new Redis(config.redisUrl, { maxRetriesPerRequest: null }),
+  () => late.payments?.processRefunds() ?? Promise.resolve(null),
 );
+const payments = new PaymentService({
+  db,
+  config,
+  provider: createPaymentProvider(config),
+  scheduler: orderJobs.scheduler,
+});
+late.payments = payments;
+
+// The mock provider's fake side posts its webhooks back to this API over HTTP,
+// exactly as a real provider would.
+const mockGateway =
+  config.payments.provider === 'mock'
+    ? new MockGateway(
+        config.payments.mockWebhookSecret,
+        new HttpWebhookDispatcher(`${config.apiPublicUrl}/webhooks/payments`),
+        config.payments.mockWebhookRetrySeconds,
+      )
+    : undefined;
 
 const app = createApp({
   config,
@@ -36,6 +61,8 @@ const app = createApp({
   rateLimitStore: new RedisRateLimitStore(redis),
   storage: new LocalDiskStorage(uploadsDir, `${config.apiPublicUrl}${UPLOADS_URL_PREFIX}`),
   orderScheduler: orderJobs.scheduler,
+  payments,
+  mockGateway,
   serveUploadsFrom: { urlPrefix: UPLOADS_URL_PREFIX, directory: uploadsDir },
 });
 

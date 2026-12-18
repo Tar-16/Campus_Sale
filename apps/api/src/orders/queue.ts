@@ -8,7 +8,8 @@ import {
   sweepOverdueOrders,
 } from './timeouts.js';
 
-// BullMQ wiring for order timeouts. All decisions live in timeouts.ts; this file
+// BullMQ wiring for order timeouts (payment timeout, cash no-show, escrow
+// auto-release). All decisions live in timeouts.ts; this file
 // only moves jobs between Redis and those functions.
 
 export const ORDER_QUEUE = 'order-timeouts';
@@ -43,12 +44,20 @@ export class BullOrderScheduler implements OrderScheduler {
  * (maxRetriesPerRequest: null), which is why it is separate from the rate
  * limiter's fail-fast Redis client.
  */
-export async function startOrderJobs(ctx: TransitionContext, connection: ConnectionOptions) {
+export async function startOrderJobs(
+  ctx: TransitionContext,
+  connection: ConnectionOptions,
+  /** Runs with every sweep, e.g. retrying provider refunds that failed. */
+  extraSweep?: () => Promise<unknown>,
+) {
   const queue = new Queue(ORDER_QUEUE, { connection });
   const worker = new Worker<TimeoutJobData>(
     ORDER_QUEUE,
     async (job) => {
-      if (job.name === SWEEP_JOB) return sweepOverdueOrders(ctx);
+      if (job.name === SWEEP_JOB) {
+        const orders = await sweepOverdueOrders(ctx);
+        return { orders, extra: await extraSweep?.() };
+      }
       if ((TIMEOUT_KINDS as readonly string[]).includes(job.name)) {
         return runTimeout(ctx, job.name as TimeoutKind, job.data.orderId);
       }

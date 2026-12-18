@@ -5,10 +5,13 @@ import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { loadConfig } from '../config.js';
 import { PrismaClient } from '../generated/prisma/client.js';
+import { MockGateway, RecordingWebhookDispatcher } from '../payments/mock/gateway.js';
+import { MockPaymentProvider } from '../payments/mock/provider.js';
+import { PaymentService } from '../payments/service.js';
 import { baseEnv } from '../test/helpers.js';
 import { createOrder } from './service.js';
 import { type Actor, SYSTEM_ACTOR, orderTransition } from './stateMachine.js';
-import { runTimeout } from './timeouts.js';
+import { RecordingOrderScheduler, runTimeout } from './timeouts.js';
 
 // Races that need real concurrency. PGlite runs every query on one connection,
 // so two "simultaneous" transactions there are really sequential; these tests
@@ -178,5 +181,91 @@ describe.skipIf(!adminUrl)('concurrency on real Postgres', () => {
     await expect(
       orderTransition(late, order.id, 'payment_timeout', SYSTEM_ACTOR),
     ).rejects.toMatchObject({ code: 'illegal_transition' });
+  });
+
+  it('callback, webhook and its retry at the same instant capture exactly once', async () => {
+    // Real parallel transactions: without the order row lock and the payment
+    // re-check, two of these would each capture and the ledger would hold the
+    // money twice.
+    const provider = new MockPaymentProvider(config.payments.mockWebhookSecret, config.webOrigin);
+    const payments = new PaymentService({
+      db,
+      config,
+      provider,
+      scheduler: new RecordingOrderScheduler(),
+    });
+    for (let round = 0; round < 10; round++) {
+      const [seller, buyer] = await Promise.all([user(), user()]);
+      const l = await listing(seller.id);
+      const order = await createOrder(ctx, {
+        listingId: l.id,
+        buyerId: buyer.id,
+        paymentMode: 'ESCROW',
+      });
+      const { payment } = await payments.createPayment(order.id, buyer.id, crypto.randomUUID());
+      const hooks = new RecordingWebhookDispatcher();
+      const gateway = new MockGateway(config.payments.mockWebhookSecret, hooks, 5);
+      const result = gateway.complete(
+        { providerPaymentId: payment.providerPaymentId, status: 'captured', amountPaise: 300000 },
+        order.id,
+      );
+      const webhook = (i: number) =>
+        payments.handleWebhook(
+          Buffer.from(hooks.deliveries[i]!.rawBody),
+          hooks.deliveries[i]!.signature,
+        );
+
+      const settled = await Promise.allSettled([
+        payments.confirmCheckout(result),
+        webhook(0),
+        webhook(1),
+        payments.confirmCheckout(result),
+      ]);
+      expect(settled.every((r) => r.status === 'fulfilled')).toBe(true);
+      const after = await db.order.findUniqueOrThrow({ where: { id: order.id } });
+      expect(after.status).toBe('paid_held');
+      expect(await db.ledgerEntry.count({ where: { orderId: order.id } })).toBe(2);
+      expect(await db.webhookEvent.count({ where: { orderId: order.id } })).toBe(1);
+      expect(provider.refunds).toEqual([]);
+    }
+  });
+
+  it('a payment racing the payment timeout is either applied or refunded, never both', async () => {
+    const provider = new MockPaymentProvider(config.payments.mockWebhookSecret, config.webOrigin);
+    for (let round = 0; round < 10; round++) {
+      const [seller, buyer] = await Promise.all([user(), user()]);
+      const l = await listing(seller.id);
+      const order = await createOrder(ctx, {
+        listingId: l.id,
+        buyerId: buyer.id,
+        paymentMode: 'ESCROW',
+      });
+      const payments = new PaymentService({
+        db,
+        config,
+        provider,
+        scheduler: new RecordingOrderScheduler(),
+      });
+      const { payment } = await payments.createPayment(order.id, buyer.id, crypto.randomUUID());
+      const late = { ...ctx, now: () => new Date(Date.now() + 16 * 60_000) };
+      const [applied] = await Promise.all([
+        payments.applyResult({
+          providerPaymentId: payment.providerPaymentId,
+          status: 'captured',
+          amountPaise: 300000,
+        }),
+        runTimeout(late, 'payment_timeout', order.id),
+      ]);
+      const after = await db.order.findUniqueOrThrow({ where: { id: order.id } });
+      const p = await db.payment.findUniqueOrThrow({ where: { id: payment.id } });
+      if (applied.outcome === 'captured') {
+        expect(after.status).toBe('paid_held');
+        expect(p.status).toBe('captured');
+      } else {
+        expect(applied.outcome).toBe('refunded');
+        expect(after.status).toBe('expired');
+        expect(p.status).toBe('refunded');
+      }
+    }
   });
 });
