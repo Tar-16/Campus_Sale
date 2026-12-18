@@ -79,7 +79,7 @@ export function authRouter(deps: {
     res.status(204).end();
   });
 
-  router.get('/me', requireAuth(config), async (req, res) => {
+  router.get('/me', requireAuth(config, db), async (req, res) => {
     const user = await db.user.findUnique({ where: { id: req.auth!.userId } });
     if (!user) throw new AuthError('unauthorized', 401);
     res.json({ user: publicUser(user) });

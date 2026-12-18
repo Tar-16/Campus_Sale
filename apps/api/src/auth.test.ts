@@ -348,8 +348,10 @@ describe('requireAuth / requireRole', () => {
   const guarded = () => {
     const config = loadConfig(baseEnv);
     const app = express();
-    app.get('/any', requireAuth(config), (req, res) => res.json({ id: req.auth!.userId }));
-    app.get('/admin', requireAuth(config), requireRole('ADMIN'), (_req, res) =>
+    app.get('/any', requireAuth(config, testDb.db), (req, res) =>
+      res.json({ id: req.auth!.userId }),
+    );
+    app.get('/admin', requireAuth(config, testDb.db), requireRole('ADMIN'), (_req, res) =>
       res.json({ ok: true }),
     );
     return app;

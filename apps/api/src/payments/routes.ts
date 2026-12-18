@@ -44,7 +44,7 @@ export function paymentsRouter(deps: {
 }): Router {
   const { config, db, storage, payments } = deps;
   const router = Router();
-  const auth = requireAuth(config);
+  const auth = requireAuth(config, db);
 
   // Declared before /payments/:orderId so "checkout-result" is not read as an id.
   router.post('/payments/checkout-result', auth, async (req, res) => {
@@ -100,7 +100,7 @@ export function webhooksRouter(payments: PaymentService): Router {
 export function mockGatewayRouter(deps: { config: Config; db: Db; gateway: MockGateway }): Router {
   const { config, db, gateway } = deps;
   const router = Router();
-  const auth = requireAuth(config);
+  const auth = requireAuth(config, db);
 
   async function load(req: Request) {
     const providerPaymentId = z.string().min(1).max(100).parse(req.params.providerPaymentId);

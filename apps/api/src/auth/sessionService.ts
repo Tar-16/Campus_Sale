@@ -74,6 +74,12 @@ export class SessionService {
       include: { user: true },
     });
     if (!row) throw new AuthError('refresh_invalid', 401);
+    // Banning revokes every token, but a ban that lands between that revoke and
+    // a grace-window hand-back must not leave a way in either.
+    if (row.user.bannedAt) {
+      await this.revokeAllForUser(row.userId);
+      throw new AuthError('account_banned', 403);
+    }
 
     const accessFor = (user: SessionUser) =>
       signAccessToken(this.config, { userId: user.id, role: user.role });
