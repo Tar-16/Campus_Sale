@@ -56,7 +56,12 @@ export async function startOrderJobs(
     async (job) => {
       if (job.name === SWEEP_JOB) {
         const orders = await sweepOverdueOrders(ctx);
-        return { orders, extra: await extraSweep?.() };
+        // Its own failure must not fail (and so retry) the order sweep above.
+        const extra = await extraSweep?.().catch((e: Error) => {
+          console.error('extra sweep failed:', e.message);
+          return { error: e.message };
+        });
+        return { orders, extra };
       }
       if ((TIMEOUT_KINDS as readonly string[]).includes(job.name)) {
         return runTimeout(ctx, job.name as TimeoutKind, job.data.orderId);
