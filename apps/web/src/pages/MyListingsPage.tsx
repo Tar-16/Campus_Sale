@@ -1,13 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link } from 'react-router';
-import { CoverImage } from '../components/ListingCard';
+import { RowThumbnail } from '../components/ListingCard';
+import { Pinned } from '../components/Pinned';
 import { RowsSkeleton } from '../components/skeletons';
 import {
   Badge,
   Button,
   ButtonLink,
-  Card,
+  CashTag,
   EmptyState,
   ErrorState,
   FormError,
@@ -89,11 +90,12 @@ export function MyListingsPage() {
           Books, a cycle, hostel gear you are leaving behind: someone on campus wants it.
         </EmptyState>
       ) : (
-        <ul className="space-y-3">
-          {items.map((listing) => (
+        <ul className="space-y-7">
+          {items.map((listing, index) => (
             <li key={listing.id}>
               <SellerRow
                 listing={listing}
+                index={index}
                 busy={withdraw.isPending && confirming === listing.id}
                 confirming={confirming === listing.id}
                 onAskWithdraw={() => {
@@ -113,6 +115,7 @@ export function MyListingsPage() {
 
 function SellerRow({
   listing,
+  index,
   busy,
   confirming,
   onAskWithdraw,
@@ -120,6 +123,7 @@ function SellerRow({
   onConfirmWithdraw,
 }: {
   listing: Listing;
+  index: number;
   busy: boolean;
   confirming: boolean;
   onAskWithdraw: () => void;
@@ -128,46 +132,35 @@ function SellerRow({
 }) {
   const editable = listing.status === 'ACTIVE';
   return (
-    <Card padding="sm" className="flex gap-4">
-      <Link
-        to={`/listings/${listing.id}`}
-        className="size-20 shrink-0 overflow-hidden rounded-xl bg-slate-100"
-        aria-hidden="true"
-        tabIndex={-1}
-      >
-        <CoverImage
-          url={listing.images[0]?.url ?? null}
-          title={listing.title}
-          categorySlug={listing.category.slug}
-        />
-      </Link>
+    <Pinned index={index} shape="row" className="flex gap-4 p-4">
+      <RowThumbnail to={`/listings/${listing.id}`} url={listing.images[0]?.url ?? null} />
 
-      <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-        <div className="flex items-start justify-between gap-3">
+      <div className="flex min-w-0 flex-1 flex-col gap-2">
+        <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
           <Link
             to={`/listings/${listing.id}`}
-            className="truncate text-sm font-semibold text-slate-900 hover:underline"
+            className="condensed line-clamp-2 text-2xl leading-[1.05] wrap-anywhere underline-offset-4 hover:underline"
           >
             {listing.title}
           </Link>
-          <p className="shrink-0 text-sm font-bold text-slate-900">
+          <p className="condensed shrink-0 text-2xl leading-[1.05] font-extrabold text-red">
             {formatPrice(listing.pricePaise)}
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-2">
           <Badge tone={editable ? 'brand' : 'neutral'}>{STATUS_LABELS[listing.status]}</Badge>
           <Badge>{CONDITION_LABELS[listing.condition]}</Badge>
-          {listing.cashEnabled ? <Badge tone="warn">Cash ok</Badge> : null}
-          <span className="text-xs text-slate-500">
+          {listing.cashEnabled ? <CashTag /> : null}
+          <span className="text-sm text-muted">
             {listing.images.length} photo{listing.images.length === 1 ? '' : 's'} ·{' '}
             {formatAge(listing.createdAt)}
           </span>
         </div>
 
         {confirming ? (
-          <div className="mt-1 flex flex-wrap items-center gap-2 rounded-xl bg-rose-50 px-3 py-2">
-            <p className="text-sm text-rose-900">Withdraw this listing from search?</p>
+          <div className="mt-1 flex flex-wrap items-center gap-2.5 bg-note px-3 py-2.5">
+            <p className="text-sm font-medium">Withdraw this listing from search?</p>
             <Button variant="danger" size="sm" disabled={busy} onClick={onConfirmWithdraw}>
               {busy ? 'Withdrawing…' : 'Yes, withdraw'}
             </Button>
@@ -176,7 +169,7 @@ function SellerRow({
             </Button>
           </div>
         ) : (
-          <div className="mt-auto flex flex-wrap gap-1.5">
+          <div className="mt-auto flex flex-wrap gap-2 pt-1">
             {editable ? (
               <>
                 <ButtonLink to={`/listings/${listing.id}/edit`} variant="secondary" size="sm">
@@ -187,13 +180,13 @@ function SellerRow({
                 </Button>
               </>
             ) : (
-              <p className="text-xs text-slate-500">
+              <p className="text-sm text-muted">
                 {listing.status === 'REMOVED' ? 'Withdrawn from search.' : 'No longer editable.'}
               </p>
             )}
           </div>
         )}
       </div>
-    </Card>
+    </Pinned>
   );
 }

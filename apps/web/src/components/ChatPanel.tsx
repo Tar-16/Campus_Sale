@@ -1,10 +1,10 @@
 import { type InfiniteData, useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
-import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react';
+import { type FormEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { useRealtime } from '../lib/realtime';
 import { type Conversation, type Message, chatErrorMessage, formatMessageTime } from '../lib/trust';
-import { Button, FormError } from './ui';
+import { Button, FormError, controlClass } from './ui';
 
 type Page = { items: Message[]; nextCursor: string | null };
 type Pages = InfiniteData<Page, string | undefined>;
@@ -24,15 +24,24 @@ function withMessage(data: Pages | undefined, m: Message): Pages | undefined {
  * One conversation: history (paged backwards with "Load earlier"), live
  * messages from the socket, and a composer that sends over the socket when it
  * is connected and over REST when it is not.
+ *
+ * `header` titles the panel where it is one part of a page, which also makes
+ * it shorter.
  */
-export function ChatPanel({ conversation }: { conversation: Conversation }) {
+export function ChatPanel({
+  conversation,
+  header,
+}: {
+  conversation: Conversation;
+  header?: ReactNode;
+}) {
   const { api, user } = useAuth();
   const { socket, connected } = useRealtime();
   const queryClient = useQueryClient();
   const [draft, setDraft] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
-  const bottom = useRef<HTMLDivElement>(null);
+  const scroller = useRef<HTMLDivElement>(null);
   const id = conversation.id;
   const key = ['messages', id];
 
@@ -75,8 +84,10 @@ export function ChatPanel({ conversation }: { conversation: Conversation }) {
 
   const messages = history.data ? history.data.pages.flatMap((p) => p.items).reverse() : [];
   const newestId = messages.at(-1)?.id;
+  // Scrolls the panel itself, not the page it is on.
   useEffect(() => {
-    bottom.current?.scrollIntoView?.({ block: 'end' });
+    const box = scroller.current;
+    if (box) box.scrollTop = box.scrollHeight;
   }, [newestId]);
 
   async function send(e?: FormEvent) {
@@ -109,9 +120,18 @@ export function ChatPanel({ conversation }: { conversation: Conversation }) {
   return (
     <section
       aria-label={`Chat with ${conversation.otherParty.name}`}
-      className="flex h-[min(70dvh,40rem)] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"
+      className={`flex flex-col border-2 border-ink bg-card ${header ? 'h-104' : 'h-[min(70dvh,40rem)]'}`}
     >
-      <div className="flex-1 space-y-2 overflow-y-auto px-4 py-4" aria-live="polite">
+      {header}
+      <div
+        ref={scroller}
+        role="log"
+        aria-label="Messages"
+        // Focusable, so the keyboard can scroll it.
+        tabIndex={0}
+        className="flex-1 space-y-2.5 overflow-y-auto px-4 py-4 focus-visible:-outline-offset-3 sm:px-6"
+        aria-live="polite"
+      >
         {history.hasNextPage ? (
           <div className="flex justify-center">
             <Button
@@ -130,35 +150,35 @@ export function ChatPanel({ conversation }: { conversation: Conversation }) {
               <div
                 key={shape}
                 aria-hidden="true"
-                className={`h-11 animate-pulse rounded-2xl bg-slate-200 ${shape}`}
+                className={`h-11 animate-pulse bg-photo ${shape}`}
               />
             ))}
           </div>
         ) : history.isError ? (
-          <div className="space-y-2 py-6 text-center text-sm text-rose-700">
+          <div className="space-y-2 py-6 text-center text-sm text-red">
             <p>Could not load messages.</p>
             <Button variant="secondary" size="sm" onClick={() => void history.refetch()}>
               Try again
             </Button>
           </div>
         ) : messages.length === 0 ? (
-          <p className="py-6 text-center text-sm text-slate-500">
+          <p className="py-6 text-center text-sm text-muted">
             No messages yet. Say hello to {conversation.otherParty.name}.
           </p>
         ) : (
-          <ol className="space-y-2">
+          <ol className="space-y-2.5">
             {messages.map((m) => {
               const mine = m.senderId === user?.id;
               return (
                 <li key={m.id} className={`flex ${mine ? 'justify-end' : 'justify-start'}`}>
                   <div
-                    className={`max-w-[80%] rounded-2xl px-3.5 py-2 text-sm ${
-                      mine ? 'bg-brand-600 text-white' : 'bg-slate-100 text-slate-900'
+                    className={`max-w-[80%] px-3.5 py-2.5 text-[15px] ${
+                      mine ? 'bg-ink text-paper' : 'bg-paper text-ink'
                     }`}
                   >
                     <span className="sr-only">{mine ? 'You' : conversation.otherParty.name}: </span>
                     <p className="break-words whitespace-pre-line">{m.body}</p>
-                    <p className={`mt-0.5 text-[11px] ${mine ? 'text-white' : 'text-slate-600'}`}>
+                    <p className={`mt-0.5 text-xs ${mine ? 'text-tab' : 'text-muted'}`}>
                       {formatMessageTime(m.createdAt)}
                     </p>
                   </div>
@@ -167,10 +187,12 @@ export function ChatPanel({ conversation }: { conversation: Conversation }) {
             })}
           </ol>
         )}
-        <div ref={bottom} />
       </div>
 
-      <form onSubmit={(e) => void send(e)} className="space-y-2 border-t border-slate-200 p-3">
+      <form
+        onSubmit={(e) => void send(e)}
+        className="space-y-2 border-t-2 border-dashed border-rule p-4 sm:px-6"
+      >
         <FormError>{error}</FormError>
         <div className="flex items-end gap-2">
           <label htmlFor={`draft-${id}`} className="sr-only">
@@ -190,7 +212,7 @@ export function ChatPanel({ conversation }: { conversation: Conversation }) {
                 void send();
               }
             }}
-            className="max-h-32 min-h-11 flex-1 resize-y rounded-xl border border-slate-300 px-3.5 py-2.5 text-base focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600"
+            className={`max-h-32 min-h-11.5 min-w-0 flex-1 resize-y py-2 ${controlClass}`}
           />
           <Button type="submit" disabled={sending || draft.trim() === ''}>
             Send

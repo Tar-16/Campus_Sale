@@ -24,7 +24,7 @@ describe('EarningsPage', () => {
       ],
     });
     renderPage(<EarningsPage />, { api });
-    expect(await screen.findByText('₹4,200', { selector: 'p.text-2xl' })).toBeTruthy();
+    expect(await screen.findByText('₹4,200', { selector: 'p.text-5xl' })).toBeTruthy();
     expect(screen.getByText('₹900')).toBeTruthy();
     expect(screen.getByText(/payouts are simulated/i)).toBeTruthy();
     expect(screen.getByText('+₹4,200')).toBeTruthy();

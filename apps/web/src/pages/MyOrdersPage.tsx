@@ -1,17 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router';
 import { OrderActions } from '../components/OrderActions';
-import { CoverImage } from '../components/ListingCard';
+import { RowThumbnail } from '../components/ListingCard';
+import { Pinned } from '../components/Pinned';
 import { RowsSkeleton } from '../components/skeletons';
-import {
-  Badge,
-  ButtonLink,
-  Card,
-  EmptyState,
-  ErrorState,
-  Page,
-  PageHeader,
-} from '../components/ui';
+import { Badge, ButtonLink, EmptyState, ErrorState, Page, PageHeader } from '../components/ui';
 import { useAuth } from '../lib/auth';
 import { formatPrice } from '../lib/listings';
 import { ORDER_STATUS, type Order, type OrderTab, nextStep } from '../lib/orders';
@@ -30,34 +23,26 @@ function orderPageLabel(order: Order): string {
   return 'View order';
 }
 
-function OrderCard({ order }: { order: Order }) {
+function OrderCard({ order, index }: { order: Order; index: number }) {
   const status = ORDER_STATUS[order.status];
   const other = order.viewerRole === 'buyer' ? order.seller : order.buyer;
 
   return (
     <li>
-      <Card padding="sm" className="flex gap-4">
-        <Link
-          to={`/listings/${order.listing.id}`}
-          className="size-20 shrink-0 overflow-hidden rounded-xl bg-slate-100"
-          aria-hidden="true"
-          tabIndex={-1}
-        >
-          <CoverImage
-            url={order.listing.coverImageUrl}
-            title={order.listing.title}
-            categorySlug={order.listing.categorySlug}
-          />
-        </Link>
-        <div className="min-w-0 flex-1 space-y-2">
-          <div className="flex flex-wrap items-start justify-between gap-2">
+      <Pinned index={index} shape="row" className="flex gap-4 p-4 max-sm:flex-col">
+        <RowThumbnail to={`/listings/${order.listing.id}`} url={order.listing.coverImageUrl} />
+        <div className="min-w-0 flex-1 space-y-2.5">
+          <div className="flex flex-wrap items-start justify-between gap-2.5">
             <div className="min-w-0">
-              <h2 className="truncate text-base font-semibold text-slate-900">
-                <Link to={`/listings/${order.listing.id}`} className="hover:underline">
+              <h2 className="condensed text-2xl leading-[1.05] wrap-anywhere">
+                <Link
+                  to={`/listings/${order.listing.id}`}
+                  className="underline-offset-4 hover:underline"
+                >
                   {order.listing.title}
                 </Link>
               </h2>
-              <p className="text-sm text-slate-600">
+              <p className="mt-1 text-sm text-muted">
                 {formatPrice(order.amountPaise)} ·{' '}
                 {order.paymentMode === 'CASH' ? 'Cash in person' : 'Escrow'} ·{' '}
                 {order.viewerRole === 'buyer' ? 'Seller' : 'Buyer'}: {other.name}
@@ -65,7 +50,7 @@ function OrderCard({ order }: { order: Order }) {
             </div>
             <Badge tone={status.tone}>{status.label}</Badge>
           </div>
-          <p className="text-sm text-slate-700">{nextStep(order)}</p>
+          <p className="text-[15px]">{nextStep(order)}</p>
           <OrderActions order={order}>
             <ButtonLink
               to={`/orders/${order.id}`}
@@ -75,7 +60,7 @@ function OrderCard({ order }: { order: Order }) {
             </ButtonLink>
           </OrderActions>
         </div>
-      </Card>
+      </Pinned>
     </li>
   );
 }
@@ -91,7 +76,7 @@ export function MyOrdersPage() {
     <Page>
       <PageHeader title="My orders" />
 
-      <div role="tablist" aria-label="Orders" className="flex gap-1 rounded-xl bg-slate-100 p-1">
+      <div role="tablist" aria-label="Orders" className="flex max-w-sm border-2 border-ink bg-card">
         {TABS.map((t) => (
           <button
             key={t.id}
@@ -101,8 +86,8 @@ export function MyOrdersPage() {
             aria-selected={tab === t.id}
             aria-controls="orders-panel"
             onClick={() => setParams({ tab: t.id })}
-            className={`min-h-10 flex-1 rounded-lg text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 ${
-              tab === t.id ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
+            className={`condensed min-h-11 flex-1 cursor-pointer text-lg tracking-[0.06em] ${
+              tab === t.id ? 'bg-ink text-paper' : 'text-ink hover:bg-paper'
             }`}
           >
             {t.label}
@@ -125,9 +110,9 @@ export function MyOrdersPage() {
               : 'When someone buys one of your listings, it shows up here.'}
           </EmptyState>
         ) : (
-          <ul className="space-y-3">
-            {orders.data.items.map((o) => (
-              <OrderCard key={o.id} order={o} />
+          <ul className="space-y-7">
+            {orders.data.items.map((o, index) => (
+              <OrderCard key={o.id} order={o} index={index} />
             ))}
           </ul>
         )}

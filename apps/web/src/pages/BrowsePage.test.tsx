@@ -2,7 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ApiClient, ListingQuery } from '../lib/api';
-import { renderPage, stubApi, summary } from '../test/render';
+import { renderPage, stubApi, summary, testUser } from '../test/render';
 import { BrowsePage } from './BrowsePage';
 
 let api: ApiClient;
@@ -66,12 +66,16 @@ describe('BrowsePage', () => {
     expect(screen.queryByRole('option', { name: /best match/i })).toBeNull();
   });
 
-  it('filters by category from the dropdown', async () => {
+  it('filters by category from the chips, one at a time', async () => {
     const u = userEvent.setup();
     render();
     await screen.findByText('Hero Sprint Pro cycle');
-    await u.selectOptions(await screen.findByLabelText(/category/i), 'books');
+    await u.click(await screen.findByRole('radio', { name: 'Books' }));
     await waitFor(() => expect(lastQuery().category).toBe('books'));
+    await u.click(screen.getByRole('radio', { name: 'Cycles' }));
+    await waitFor(() => expect(lastQuery().category).toBe('cycles'));
+    await u.click(screen.getByRole('radio', { name: 'All' }));
+    await waitFor(() => expect(lastQuery().category).toBeUndefined());
   });
 
   it('filters by condition from the checkboxes', async () => {
@@ -86,7 +90,7 @@ describe('BrowsePage', () => {
     const u = userEvent.setup();
     render();
     await screen.findByText('Hero Sprint Pro cycle');
-    await u.click(screen.getByRole('checkbox', { name: /cash in person/i }));
+    await u.click(screen.getByRole('checkbox', { name: /cash on meetup ok/i }));
     await waitFor(() => expect(lastQuery().cashOnly).toBe(true));
   });
 
@@ -117,12 +121,14 @@ describe('BrowsePage', () => {
     render();
 
     await screen.findByText('First item');
-    await u.click(screen.getByRole('button', { name: /show more/i }));
+    await u.click(screen.getByRole('button', { name: /load more listings/i }));
 
     expect(await screen.findByText('Second item')).toBeTruthy();
     expect(screen.getByText('First item')).toBeTruthy();
     expect(lastQuery().cursor).toBe('c1');
-    await waitFor(() => expect(screen.queryByRole('button', { name: /show more/i })).toBeNull());
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: /load more listings/i })).toBeNull(),
+    );
   });
 
   it('explains an empty result and offers to clear the filters', async () => {
@@ -158,8 +164,39 @@ describe('BrowsePage', () => {
       nextCursor: null,
     });
     render();
-    const card = await screen.findByRole('link', { name: /hero sprint pro cycle/i });
+    const link = await screen.findByRole('link', { name: /hero sprint pro cycle/i });
+    const card = link.closest('article')!;
     expect(within(card).getByText('Like new')).toBeTruthy();
     expect(within(card).getByText('Cash ok')).toBeTruthy();
+  });
+
+  it('says what the results are filtered by', async () => {
+    render('/?q=cycle&category=cycles&min=200&condition=LIKE_NEW&condition=GOOD');
+    const results = await screen.findByText('1 listing');
+    await waitFor(() =>
+      expect(results.parentElement!.textContent).toContain(
+        'for “cycle” · Cycles · Like new, Good · from ₹200',
+      ),
+    );
+  });
+
+  it('saves a listing from its card', async () => {
+    const save = vi.spyOn(api, 'addToWishlist').mockResolvedValue(undefined);
+    const u = userEvent.setup();
+    render();
+    const button = await screen.findByRole('button', { name: 'Save Hero Sprint Pro cycle' });
+    expect(button.getAttribute('aria-pressed')).toBe('false');
+    await u.click(button);
+    await waitFor(() => expect(save).toHaveBeenCalledWith('l1'));
+  });
+
+  it('does not offer to save your own listing', async () => {
+    listings.mockResolvedValue({
+      items: [summary({ seller: { ...testUser, rating: { average: null, count: 0 } } })],
+      nextCursor: null,
+    });
+    render();
+    await screen.findByText('Hero Sprint Pro cycle');
+    expect(screen.queryByRole('button', { name: /^save/i })).toBeNull();
   });
 });

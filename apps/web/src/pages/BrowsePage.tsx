@@ -1,17 +1,19 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
-import { useMemo, useState, type FormEvent } from 'react';
+import { useId, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router';
+import { Chip } from '../components/Chip';
 import { ListingCard } from '../components/ListingCard';
-import { ListingGridSkeleton } from '../components/skeletons';
+import { StickyNote } from '../components/Pinned';
+import { ListingGridSkeleton, listingGridClass } from '../components/skeletons';
 import {
   Button,
   ButtonLink,
   EmptyState,
   ErrorState,
-  Field,
+  LinkButton,
   Page,
-  PageHeader,
-  Select,
+  controlClass,
+  useDocumentTitle,
 } from '../components/ui';
 import { useAuth } from '../lib/auth';
 import {
@@ -25,6 +27,29 @@ import {
 const CONDITIONS = Object.keys(CONDITION_LABELS) as ListingCondition[];
 const PAGE_SIZE = 24;
 
+const plural = (n: number, noun: string) => `${n} ${noun}${n === 1 ? '' : 's'}`;
+
+/** One labelled line of the filter panel. */
+function FilterRow({
+  label,
+  role = 'group',
+  children,
+}: {
+  label: string;
+  role?: 'group' | 'radiogroup';
+  children: ReactNode;
+}) {
+  const id = useId();
+  return (
+    <div role={role} aria-labelledby={id} className="flex flex-wrap items-center gap-2">
+      <span id={id} className="field-label w-full sm:w-23">
+        {label}
+      </span>
+      {children}
+    </div>
+  );
+}
+
 /**
  * Browse and search.
  *
@@ -37,6 +62,7 @@ const PAGE_SIZE = 24;
 export function BrowsePage() {
   const { api } = useAuth();
   const [params, setParams] = useSearchParams();
+  useDocumentTitle('Browse');
 
   const q = params.get('q') ?? '';
   const category = params.get('category') ?? '';
@@ -107,16 +133,48 @@ export function BrowsePage() {
     q || category || minRupees || maxRupees || cashOnly || conditions.length,
   );
 
+  const categoryName =
+    categories.data?.categories.find((c) => c.slug === category)?.name ?? category;
+  /** The filters in words: "for “lamp” · Like new, Good · from ₹200". */
+  const summary = [
+    q && `for “${q}”`,
+    categoryName,
+    conditions.map((c) => CONDITION_LABELS[c]).join(', '),
+    cashOnly && 'cash OK',
+    minRupees && `from ₹${minRupees}`,
+    maxRupees && `up to ₹${maxRupees}`,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
   return (
     <Page>
-      <PageHeader
-        title="Browse"
-        description="Things your classmates are selling."
-        action={<ButtonLink to="/listings/new">Sell something</ButtonLink>}
-      />
+      <div className="flex flex-wrap items-end justify-between gap-6">
+        <div>
+          {/* The API gives no total, so a further page shows as "24+". */}
+          <p className="eyebrow mb-1.5">
+            Campus noticeboard
+            {listings.data
+              ? ` · ${items.length}${listings.hasNextPage ? '+' : ''} ${filtersApplied ? 'matching' : 'pinned'}`
+              : ''}
+          </p>
+          <h1 className="condensed max-w-[9em] text-5xl leading-[0.95] font-extrabold sm:text-[68px]">
+            Stuff your seniors don&apos;t need anymore
+          </h1>
+        </div>
+        <StickyNote className="max-w-75 px-4.5 py-4 text-[15px] leading-[1.45]">
+          <strong className="font-semibold">Pay safely.</strong> Your money is held until you meet
+          the seller and share your handover code.
+        </StickyNote>
+      </div>
 
-      <form onSubmit={submitSearch} className="space-y-3" role="search">
-        <div className="flex gap-2">
+      <form
+        onSubmit={submitSearch}
+        role="search"
+        aria-label="Search and filters"
+        className="space-y-4 border-2 border-ink bg-card p-4 sm:p-5"
+      >
+        <div className="flex flex-wrap gap-3">
           <input
             type="search"
             name="q"
@@ -124,98 +182,116 @@ export function BrowsePage() {
             placeholder="Search for a cycle, a textbook, a lamp…"
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
-            className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-base text-slate-900 placeholder:text-slate-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600"
+            className={`h-14 min-w-0 flex-[999_1_150px] text-[17px] ${controlClass}`}
           />
-          <Button type="submit">Search</Button>
+          <Button type="submit" className="h-14 flex-auto px-5 text-xl sm:px-7">
+            Search
+          </Button>
         </div>
 
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <Select
-            label="Category"
-            value={category}
-            onChange={(e) => update({ category: e.target.value || null })}
-          >
-            <option value="">All categories</option>
-            {categories.data?.categories.map((c) => (
-              <option key={c.slug} value={c.slug}>
-                {c.name}
-              </option>
-            ))}
-          </Select>
-          <Select label="Sort by" value={sort} onChange={(e) => update({ sort: e.target.value })}>
-            {(Object.entries(SORT_LABELS) as [ListingSort, string][])
-              // "Best match" only means something once there is something to match.
-              .filter(([value]) => value !== 'relevance' || q)
-              .map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-          </Select>
-          <Field
-            // Remounts when the filter changes from outside ("Clear filters").
-            key={`min-${minRupees}`}
-            label="Min price (₹)"
-            type="number"
-            min={0}
-            inputMode="numeric"
-            placeholder="0"
-            defaultValue={minRupees}
-            onBlur={(e) => update({ min: e.target.value || null })}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') e.currentTarget.blur();
-            }}
-          />
-          <Field
-            // Remounts when the filter changes from outside ("Clear filters").
-            key={`max-${maxRupees}`}
-            label="Max price (₹)"
-            type="number"
-            min={0}
-            inputMode="numeric"
-            placeholder="Any"
-            defaultValue={maxRupees}
-            onBlur={(e) => update({ max: e.target.value || null })}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') e.currentTarget.blur();
-            }}
-          />
-        </div>
-
-        <fieldset className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          <legend className="sr-only">Condition and payment filters</legend>
-          {CONDITIONS.map((c) => (
-            <label key={c} className="flex items-center gap-2 text-sm text-slate-700">
-              <input
-                type="checkbox"
-                checked={conditions.includes(c)}
-                onChange={(e) =>
-                  update({
-                    condition: e.target.checked
-                      ? [...conditions, c]
-                      : conditions.filter((x) => x !== c),
-                  })
-                }
-                className="size-4 rounded border-slate-300 text-brand-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600"
-              />
-              {CONDITION_LABELS[c]}
-            </label>
+        <FilterRow label="Category" role="radiogroup">
+          {[{ slug: '', name: 'All' }, ...(categories.data?.categories ?? [])].map((c) => (
+            <Chip
+              key={c.slug}
+              type="radio"
+              name="category"
+              checked={category === c.slug}
+              onChange={() => update({ category: c.slug || null })}
+            >
+              {c.name}
+            </Chip>
           ))}
-          <label className="flex items-center gap-2 text-sm text-slate-700">
-            <input
+        </FilterRow>
+
+        <FilterRow label="Condition">
+          {CONDITIONS.map((c) => (
+            <Chip
+              key={c}
               type="checkbox"
-              checked={cashOnly}
-              onChange={(e) => update({ cash: e.target.checked ? '1' : null })}
-              className="size-4 rounded border-slate-300 text-brand-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600"
+              checked={conditions.includes(c)}
+              onChange={(e) =>
+                update({
+                  condition: e.target.checked
+                    ? [...conditions, c]
+                    : conditions.filter((x) => x !== c),
+                })
+              }
+            >
+              {CONDITION_LABELS[c]}
+            </Chip>
+          ))}
+          <span aria-hidden="true" className="mx-2 h-7 w-0.5 bg-rule max-sm:hidden" />
+          <Chip
+            type="checkbox"
+            dashed
+            checked={cashOnly}
+            onChange={(e) => update({ cash: e.target.checked ? '1' : null })}
+          >
+            Cash on meetup OK
+          </Chip>
+        </FilterRow>
+
+        <div className="flex flex-wrap items-center gap-x-7 gap-y-4 border-t-2 border-dashed border-rule pt-4 text-[15px]">
+          <FilterRow label="Price">
+            <span aria-hidden="true">₹</span>
+            <input
+              // Remounts when the filter changes from outside ("Clear filters").
+              key={`min-${minRupees}`}
+              aria-label="Minimum price in rupees"
+              type="number"
+              min={0}
+              inputMode="numeric"
+              placeholder="0"
+              defaultValue={minRupees}
+              onBlur={(e) => update({ min: e.target.value || null })}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') e.currentTarget.blur();
+              }}
+              className={`h-11 w-24 ${controlClass}`}
             />
-            Cash in person available
+            <span aria-hidden="true" className="px-1">
+              to ₹
+            </span>
+            <input
+              // Remounts when the filter changes from outside ("Clear filters").
+              key={`max-${maxRupees}`}
+              aria-label="Maximum price in rupees"
+              type="number"
+              min={0}
+              inputMode="numeric"
+              placeholder="Any"
+              defaultValue={maxRupees}
+              onBlur={(e) => update({ max: e.target.value || null })}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') e.currentTarget.blur();
+              }}
+              className={`h-11 w-24 ${controlClass}`}
+            />
+          </FilterRow>
+          <label className="flex items-center gap-3">
+            <span className="field-label">Sort</span>
+            <select
+              aria-label="Sort by"
+              value={sort}
+              onChange={(e) => update({ sort: e.target.value })}
+              className={`select-arrow h-11 ${controlClass}`}
+            >
+              {(Object.entries(SORT_LABELS) as [ListingSort, string][])
+                // "Best match" only means something once there is something to match.
+                .filter(([value]) => value !== 'relevance' || q)
+                .map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+            </select>
           </label>
           {filtersApplied ? (
-            <Button type="button" variant="ghost" className="px-2" onClick={() => setParams({})}>
+            <LinkButton className="ml-auto" onClick={() => setParams({})}>
               Clear filters
-            </Button>
+            </LinkButton>
           ) : null}
-        </fieldset>
+        </div>
       </form>
 
       {listings.isPending ? (
@@ -247,25 +323,29 @@ export function BrowsePage() {
         </EmptyState>
       ) : (
         <>
-          <p className="text-sm text-slate-600" role="status">
-            {items.length} listing{items.length === 1 ? '' : 's'}
-            {listings.hasNextPage ? ' so far' : ''}
+          <p className="flex flex-wrap items-baseline gap-x-2.5" role="status">
+            <span className="condensed text-xl tracking-[0.06em]">
+              {plural(items.length, 'listing')}
+              {listings.hasNextPage ? ' so far' : ''}
+            </span>
+            {summary ? <span className="text-sm text-muted">{summary}</span> : null}
           </p>
-          <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {items.map((listing) => (
+          <ul className={listingGridClass}>
+            {items.map((listing, index) => (
               <li key={listing.id}>
-                <ListingCard listing={listing} />
+                <ListingCard listing={listing} index={index} />
               </li>
             ))}
           </ul>
           {listings.hasNextPage ? (
-            <div className="flex justify-center pt-2">
+            <div className="flex justify-center pt-4">
               <Button
                 variant="secondary"
+                className="min-h-13 px-8"
                 disabled={listings.isFetchingNextPage}
                 onClick={() => void listings.fetchNextPage()}
               >
-                {listings.isFetchingNextPage ? 'Loading…' : 'Show more'}
+                {listings.isFetchingNextPage ? 'Loading…' : 'Load more listings'}
               </Button>
             </div>
           ) : null}

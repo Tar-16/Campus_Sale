@@ -19,7 +19,7 @@ test('an escrow sale, from listing to the seller’s earnings', async ({ browser
   });
 
   await test.step('the seller publishes a listing', async () => {
-    await seller.getByRole('link', { name: 'Sell something' }).click();
+    await seller.getByRole('link', { name: 'Pin a listing' }).click();
     await seller.getByLabel('Title').fill(title);
     await seller.getByLabel('Description').fill('Warm light, flexible neck, works perfectly.');
     await seller.getByLabel(/^Price/).fill('1250');

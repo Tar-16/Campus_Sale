@@ -1,16 +1,27 @@
 import { useQuery } from '@tanstack/react-query';
 import { LinesSkeleton } from '../components/skeletons';
-import { ButtonLink, Card, EmptyState, ErrorState, Page, PageHeader } from '../components/ui';
+import { Pinned, StickyNote } from '../components/Pinned';
+import { ButtonLink, EmptyState, ErrorState, Page, PageHeader } from '../components/ui';
 import { useAuth } from '../lib/auth';
 import { formatPrice } from '../lib/listings';
 
-function Stat({ label, value, hint }: { label: string; value: number; hint: string }) {
+function Stat({
+  index,
+  label,
+  value,
+  hint,
+}: {
+  index: number;
+  label: string;
+  value: number;
+  hint: string;
+}) {
   return (
-    <Card padding="sm">
-      <p className="text-sm font-medium text-slate-600">{label}</p>
-      <p className="mt-1 text-2xl font-bold text-slate-900 tabular-nums">{formatPrice(value)}</p>
-      <p className="mt-1 text-xs text-slate-500">{hint}</p>
-    </Card>
+    <Pinned index={index} className="px-5 pt-6 pb-5">
+      <p className="field-label">{label}</p>
+      <p className="condensed mt-1.5 text-5xl leading-none font-extrabold">{formatPrice(value)}</p>
+      <p className="mt-2 text-sm text-muted">{hint}</p>
+    </Pinned>
   );
 }
 
@@ -28,28 +39,33 @@ export function EarningsPage() {
         <ErrorState title="Could not load your earnings" onRetry={earnings.refetch} />
       ) : (
         <>
-          <div className="grid gap-3 sm:grid-cols-3">
+          <div className="grid gap-7 sm:grid-cols-3">
             <Stat
+              index={0}
               label="Released to you"
               value={earnings.data.releasedPaise}
               hint="After handover or the dispute window."
             />
             <Stat
+              index={1}
               label="Held in escrow"
               value={earnings.data.heldPaise}
               hint="Paid by buyers, released after handover."
             />
             <Stat
+              index={2}
               label="Platform fees"
               value={earnings.data.feesPaise}
               hint="Taken when escrow is released."
             />
           </div>
           {earnings.data.payoutsSimulated ? (
-            <p className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900">
-              Payouts are simulated in this build: released money counts as paid out, and no bank
-              transfer happens.
-            </p>
+            <StickyNote degrees={-0.5} className="max-w-xl px-4.5 py-3.5 text-[15px]">
+              <p>
+                Payouts are simulated in this build: released money counts as paid out, and no bank
+                transfer happens.
+              </p>
+            </StickyNote>
           ) : null}
           {earnings.data.entries.length === 0 ? (
             <EmptyState
@@ -59,15 +75,13 @@ export function EarningsPage() {
               When a buyer confirms a handover, the money shows up here.
             </EmptyState>
           ) : (
-            <Card padding="none">
-              <ul className="divide-y divide-slate-100">
+            <Pinned index={1} shape="row" className="px-4 py-2 sm:px-5">
+              <ul className="divide-y-2 divide-dashed divide-rule">
                 {earnings.data.entries.map((e) => (
-                  <li key={e.id} className="flex items-center justify-between gap-3 px-4 py-3">
+                  <li key={e.id} className="flex items-center justify-between gap-3 py-3">
                     <div className="min-w-0">
-                      <p className="truncate text-sm font-medium text-slate-900">
-                        {e.listingTitle}
-                      </p>
-                      <p className="text-xs text-slate-500">
+                      <p className="condensed truncate text-xl leading-tight">{e.listingTitle}</p>
+                      <p className="text-sm text-muted">
                         {new Date(e.createdAt).toLocaleDateString('en-IN', {
                           day: 'numeric',
                           month: 'short',
@@ -75,13 +89,13 @@ export function EarningsPage() {
                         })}
                       </p>
                     </div>
-                    <p className="shrink-0 text-sm font-semibold text-emerald-700 tabular-nums">
+                    <p className="condensed shrink-0 text-2xl font-extrabold text-done">
                       +{formatPrice(e.amountPaise)}
                     </p>
                   </li>
                 ))}
               </ul>
-            </Card>
+            </Pinned>
           )}
         </>
       )}

@@ -9,27 +9,26 @@ import {
 } from 'react';
 import { Link, type LinkProps } from 'react-router';
 
-const focus =
-  'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600';
-
-type ButtonVariant = 'primary' | 'secondary' | 'danger' | 'ghost';
+/** `accent` is the one red button of a screen; on signed-in pages the header has it. */
+type ButtonVariant = 'primary' | 'accent' | 'secondary' | 'danger' | 'ghost';
 type ButtonSize = 'md' | 'sm';
 
 const BUTTON_VARIANTS: Record<ButtonVariant, string> = {
-  primary: 'bg-brand-600 text-white hover:bg-brand-700 disabled:bg-brand-600/50',
-  secondary:
-    'border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 disabled:text-slate-400',
-  danger: 'border border-rose-200 bg-white text-rose-700 hover:bg-rose-50 disabled:text-rose-300',
-  ghost: 'text-slate-700 hover:bg-slate-100 disabled:text-slate-400',
+  primary: 'border-ink bg-ink text-paper not-disabled:hover:bg-tabbar',
+  accent:
+    'border-red bg-red text-white not-disabled:hover:border-red-dark not-disabled:hover:bg-red-dark',
+  secondary: 'border-ink text-ink not-disabled:hover:bg-ink not-disabled:hover:text-paper',
+  danger: 'border-red text-red not-disabled:hover:bg-red not-disabled:hover:text-white',
+  ghost: 'border-transparent text-ink underline-offset-4 not-disabled:hover:underline',
 };
 const BUTTON_SIZES: Record<ButtonSize, string> = {
-  // 44px tall: a comfortable thumb target.
-  md: 'min-h-11 px-4 text-sm',
-  sm: 'min-h-9 px-3 text-xs',
+  // 46px tall: a comfortable thumb target.
+  md: 'min-h-11.5 px-4.5 py-1 text-lg',
+  sm: 'min-h-9.5 px-3.5 text-base',
 };
 
 const buttonClass = (variant: ButtonVariant, size: ButtonSize, className: string) =>
-  `inline-flex items-center justify-center rounded-xl text-center font-semibold transition-colors disabled:cursor-not-allowed ${BUTTON_VARIANTS[variant]} ${BUTTON_SIZES[size]} ${focus} ${className}`;
+  `condensed inline-flex cursor-pointer items-center justify-center gap-2 border-2 text-center leading-none tracking-[0.06em] transition-colors disabled:cursor-not-allowed disabled:border-off-line disabled:bg-photo disabled:text-off ${BUTTON_VARIANTS[variant]} ${BUTTON_SIZES[size]} ${className}`;
 
 export function Button({
   className = '',
@@ -50,12 +49,21 @@ export function ButtonLink({
   return <Link {...props} className={buttonClass(variant, size, className)} />;
 }
 
+const linkClass =
+  'font-semibold underline decoration-1 underline-offset-4 hover:text-red disabled:text-off';
+
 /** An inline link in running text or next to a label. */
 export function TextLink({ className = '', ...props }: LinkProps & { className?: string }) {
+  return <Link {...props} className={`${linkClass} ${className}`} />;
+}
+
+/** A button that reads as a link: small actions beside the main ones. */
+export function LinkButton({ className = '', ...props }: ButtonHTMLAttributes<HTMLButtonElement>) {
   return (
-    <Link
+    <button
+      type="button"
       {...props}
-      className={`rounded font-medium text-brand-700 hover:underline ${focus} ${className}`}
+      className={`cursor-pointer text-[15px] ${linkClass} ${className}`}
     />
   );
 }
@@ -70,38 +78,47 @@ export function Page({
   width?: keyof typeof PAGE_WIDTHS;
   children: ReactNode;
 }) {
-  return <div className={`space-y-6 ${PAGE_WIDTHS[width]}`}>{children}</div>;
+  return <div className={`space-y-8 ${PAGE_WIDTHS[width]}`}>{children}</div>;
 }
 
-/** The page's one h1, with an optional way back, summary line and main action. */
+/** The type of a page's h1. */
+export const pageTitleClass =
+  'condensed text-[40px] leading-none font-extrabold wrap-anywhere sm:text-[52px]';
+
+/** The page's one h1, with an optional way back, badge, summary line and main action. */
 export function PageHeader({
   title,
   titleSuffix,
   description,
   back,
+  badge,
   action,
 }: {
   title: string;
   titleSuffix?: ReactNode;
   description?: ReactNode;
   back?: { to: string; label: string };
+  badge?: ReactNode;
   action?: ReactNode;
 }) {
   useDocumentTitle(title);
   return (
-    <div className="space-y-2">
+    <div className="space-y-3.5">
       {back ? (
-        <TextLink to={back.to} className="inline-block text-sm">
+        <TextLink to={back.to} className="inline-block text-[15px]">
           ← {back.label}
         </TextLink>
       ) : null}
-      <div className="flex flex-wrap items-start justify-between gap-3">
+      <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-0">
-          <h1 className="text-2xl font-bold tracking-tight break-words text-slate-900">
-            {title}
-            {titleSuffix}
-          </h1>
-          {description ? <div className="mt-1 text-sm text-slate-600">{description}</div> : null}
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className={pageTitleClass}>
+              {title}
+              {titleSuffix}
+            </h1>
+            {badge}
+          </div>
+          {description ? <div className="mt-1.5 text-sm text-muted">{description}</div> : null}
         </div>
         {action}
       </div>
@@ -120,11 +137,12 @@ export function useDocumentTitle(title: string) {
 }
 
 export function SectionTitle({ children }: { children: ReactNode }) {
-  return <h2 className="text-base font-semibold text-slate-900">{children}</h2>;
+  return <h2 className="condensed text-2xl leading-none font-extrabold">{children}</h2>;
 }
 
-const control =
-  'w-full rounded-xl border border-slate-300 bg-white px-3.5 text-base text-slate-900 placeholder:text-slate-400';
+/** Every text box and select: white, square, ink border. */
+export const controlClass =
+  'border-2 border-ink bg-white px-3.5 text-base text-ink placeholder:text-muted disabled:border-off-line disabled:bg-photo disabled:text-off';
 
 /**
  * Label, control and hint, wired together for assistive technology.
@@ -145,12 +163,12 @@ function Labelled({
 }) {
   return (
     <div>
-      <label htmlFor={inputId} className="mb-1.5 block text-sm font-medium text-slate-700">
+      <label htmlFor={inputId} className="field-label mb-1.5 block">
         {label}
       </label>
       {children}
       {hint ? (
-        <p id={`${inputId}-hint`} className="mt-1.5 text-xs text-slate-500">
+        <p id={`${inputId}-hint`} className="mt-1.5 text-[13px] text-muted">
           {hint}
         </p>
       ) : null}
@@ -173,7 +191,7 @@ export function Field({
         {...props}
         id={inputId}
         {...(hint ? { 'aria-describedby': `${inputId}-hint` } : {})}
-        className={`min-h-11 ${control} ${focus} ${className}`}
+        className={`min-h-12 w-full ${controlClass} ${className}`}
       />
     </Labelled>
   );
@@ -194,7 +212,7 @@ export function TextArea({
         {...props}
         id={inputId}
         {...(hint ? { 'aria-describedby': `${inputId}-hint` } : {})}
-        className={`py-2.5 ${control} ${focus} ${className}`}
+        className={`w-full py-2.5 ${controlClass} ${className}`}
       />
     </Labelled>
   );
@@ -216,7 +234,7 @@ export function Select({
         {...props}
         id={inputId}
         {...(hint ? { 'aria-describedby': `${inputId}-hint` } : {})}
-        className={`min-h-11 ${control} ${focus} ${className}`}
+        className={`select-arrow min-h-12 w-full ${controlClass} ${className}`}
       >
         {children}
       </select>
@@ -224,7 +242,7 @@ export function Select({
   );
 }
 
-/** A small, quiet label for a listing's condition, category or status. */
+/** The state of an order or listing, or a fact about it, as a stamp. */
 export function Badge({
   children,
   tone = 'neutral',
@@ -233,19 +251,35 @@ export function Badge({
   tone?: 'neutral' | 'brand' | 'warn' | 'good' | 'bad';
 }) {
   const tones = {
-    neutral: 'bg-slate-100 text-slate-700',
-    brand: 'bg-brand-50 text-brand-700',
-    warn: 'bg-amber-100 text-amber-800',
-    good: 'bg-emerald-100 text-emerald-800',
-    bad: 'bg-rose-100 text-rose-800',
+    neutral: 'border-muted text-muted',
+    brand: 'border-ink bg-ink text-paper',
+    warn: 'border-dashed border-ink text-ink',
+    good: 'border-done bg-done text-white',
+    bad: 'border-red text-red',
   };
   return (
     <span
-      className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium ${tones[tone]}`}
+      className={`condensed inline-flex items-center border-2 px-2 py-0.5 text-sm leading-tight tracking-[0.08em] ${tones[tone]}`}
     >
       {children}
     </span>
   );
+}
+
+const tagClass = 'inline-block border-[1.5px] border-ink px-1.5 py-0.5 text-xs leading-4 uppercase';
+
+/** Every account is: signing in takes a code sent to a college address. */
+export function VerifiedTag() {
+  return (
+    <span className={`${tagClass} font-semibold`}>
+      <span aria-hidden="true">✓ </span>Verified
+    </span>
+  );
+}
+
+/** The seller also takes cash at the meetup. */
+export function CashTag({ className = '' }: { className?: string }) {
+  return <span className={`${tagClass} border-dashed ${className}`}>Cash ok</span>;
 }
 
 export function EmptyState({
@@ -258,11 +292,9 @@ export function EmptyState({
   action?: ReactNode;
 }) {
   return (
-    <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-12 text-center">
-      <h2 className="text-base font-semibold text-slate-900">{title}</h2>
-      {children ? (
-        <p className="mx-auto mt-1.5 max-w-sm text-sm text-slate-600">{children}</p>
-      ) : null}
+    <div className="border-2 border-dashed border-edge bg-card px-6 py-12 text-center">
+      <h2 className="condensed text-2xl leading-tight font-extrabold">{title}</h2>
+      {children ? <p className="mx-auto mt-1.5 max-w-sm text-sm text-muted">{children}</p> : null}
       {action ? <div className="mt-4 flex justify-center">{action}</div> : null}
     </div>
   );
@@ -288,15 +320,18 @@ export function ErrorState({ title, onRetry }: { title: string; onRetry: () => u
 export function FormError({ children }: { children: ReactNode }) {
   if (!children) return null;
   return (
-    <p role="alert" className="rounded-xl bg-rose-50 px-3.5 py-2.5 text-sm text-rose-700">
+    <p
+      role="alert"
+      className="border-2 border-red bg-card px-3.5 py-2.5 text-sm font-medium text-red"
+    >
       {children}
     </p>
   );
 }
 
-const CARD_PADDING = { none: '', sm: 'p-4', md: 'p-5 sm:p-6' };
+const CARD_PADDING = { none: '', sm: 'p-4', md: 'p-5 sm:px-6' };
 
-/** The one panel style. Lists that draw their own rows use padding="none". */
+/** The one panel style: forms and tools. Things on the board are Pinned instead. */
 export function Card({
   children,
   padding = 'md',
@@ -307,9 +342,7 @@ export function Card({
   className?: string;
 }) {
   return (
-    <div
-      className={`rounded-2xl border border-slate-200 bg-white shadow-sm ${CARD_PADDING[padding]} ${className}`}
-    >
+    <div className={`border-2 border-ink bg-card ${CARD_PADDING[padding]} ${className}`}>
       {children}
     </div>
   );

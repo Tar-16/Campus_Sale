@@ -2,9 +2,18 @@ import { useQuery } from '@tanstack/react-query';
 import { useParams } from 'react-router';
 import { ListingCard } from '../components/ListingCard';
 import { ReportForm } from '../components/ReportForm';
+import { Pinned } from '../components/Pinned';
 import { RatingBadge, ReviewList } from '../components/Reviews';
-import { PanelsSkeleton } from '../components/skeletons';
-import { Badge, ButtonLink, EmptyState, Page, PageHeader, SectionTitle } from '../components/ui';
+import { PanelsSkeleton, listingGridClass } from '../components/skeletons';
+import {
+  Badge,
+  ButtonLink,
+  EmptyState,
+  Page,
+  PageHeader,
+  SectionTitle,
+  VerifiedTag,
+} from '../components/ui';
 import { useAuth } from '../lib/auth';
 import type { Listing, ListingSummary } from '../lib/listings';
 
@@ -45,33 +54,35 @@ export function ProfilePage() {
     <Page>
       <PageHeader
         title={p.user.name}
-        titleSuffix={isMe ? <span className="font-normal text-slate-500"> (you)</span> : null}
+        titleSuffix={isMe ? <span className="text-muted"> (you)</span> : null}
         description={
-          <>
-            Member since {since} · <RatingBadge rating={p.sellerRating} />
-          </>
+          <span className="flex flex-wrap items-center gap-2">
+            Member since {since} · <RatingBadge rating={p.sellerRating} /> <VerifiedTag />
+          </span>
         }
-        action={p.user.banned ? <Badge tone="bad">Banned</Badge> : null}
+        badge={p.user.banned ? <Badge tone="bad">Banned</Badge> : null}
       />
 
-      <section className="space-y-3">
+      <section className="space-y-6">
         <SectionTitle>Reviews as a seller</SectionTitle>
         {p.reviews.length === 0 ? (
-          <p className="text-sm text-slate-600">No reviews yet.</p>
+          <p className="text-[15px] text-muted">No reviews yet.</p>
         ) : (
-          <ReviewList reviews={p.reviews} />
+          <Pinned index={1} shape="row" className="p-5">
+            <ReviewList reviews={p.reviews} />
+          </Pinned>
         )}
       </section>
 
-      <section className="space-y-3">
+      <section className="space-y-6">
         <SectionTitle>Listings</SectionTitle>
         {p.listings.length === 0 ? (
-          <p className="text-sm text-slate-600">Nothing for sale right now.</p>
+          <p className="text-[15px] text-muted">Nothing for sale right now.</p>
         ) : (
-          <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {p.listings.map((l) => (
+          <ul className={listingGridClass}>
+            {p.listings.map((l, index) => (
               <li key={l.id}>
-                <ListingCard listing={toSummary(l)} />
+                <ListingCard listing={toSummary(l)} index={index} />
               </li>
             ))}
           </ul>

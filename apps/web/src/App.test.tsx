@@ -34,7 +34,13 @@ describe('App routes', () => {
     vi.spyOn(api, 'unreadNotificationCount').mockResolvedValue({ count: 0 });
     renderPage(<App />, { api });
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'Browse' })).toBeTruthy();
+    expect(
+      await screen.findByRole('heading', {
+        level: 1,
+        name: "Stuff your seniors don't need anymore",
+      }),
+    ).toBeTruthy();
+    expect(document.title).toMatch(/^Browse/);
   });
 
   it('sends a signed-out visitor from a private page to sign in', async () => {

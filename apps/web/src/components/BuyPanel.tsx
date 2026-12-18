@@ -44,7 +44,7 @@ export function BuyPanel({ listing }: { listing: Listing }) {
 
   if (listing.status !== 'ACTIVE') {
     return (
-      <p className="text-sm text-slate-600">
+      <p className="text-sm text-muted">
         {listing.status === 'RESERVED'
           ? 'Someone has reserved this item. It comes back if their order lapses.'
           : 'This item is no longer available.'}
@@ -74,39 +74,37 @@ export function BuyPanel({ listing }: { listing: Listing }) {
         }}
       >
         <fieldset className="space-y-2">
-          <legend className="mb-1 text-sm font-semibold text-slate-900">
-            How do you want to pay?
-          </legend>
-          <label className="flex cursor-pointer gap-3 rounded-xl border border-slate-200 p-3 has-checked:border-brand-600">
+          <legend className="condensed mb-2 text-xl">How do you want to pay?</legend>
+          <label className="flex cursor-pointer gap-3 border-2 border-rule p-3 has-checked:border-ink has-checked:bg-white">
             <input
               type="radio"
               name="paymentMode"
               value="ESCROW"
               checked={mode === 'ESCROW'}
               onChange={() => setMode('ESCROW')}
-              className="mt-1"
+              className="tick-box mt-0.5"
             />
             <span>
-              <span className="block text-sm font-medium text-slate-900">Pay online (escrow)</span>
-              <span className="block text-xs text-slate-600">
+              <span className="block font-semibold">Pay online (escrow)</span>
+              <span className="block text-sm text-muted">
                 We hold the money until you both confirm the handover. Pay within the time limit or
                 the reservation lapses.
               </span>
             </span>
           </label>
           {listing.cashEnabled ? (
-            <label className="flex cursor-pointer gap-3 rounded-xl border border-slate-200 p-3 has-checked:border-brand-600">
+            <label className="flex cursor-pointer gap-3 border-2 border-rule p-3 has-checked:border-ink has-checked:bg-white">
               <input
                 type="radio"
                 name="paymentMode"
                 value="CASH"
                 checked={mode === 'CASH'}
                 onChange={() => setMode('CASH')}
-                className="mt-1"
+                className="tick-box mt-0.5"
               />
               <span>
-                <span className="block text-sm font-medium text-slate-900">Cash in person</span>
-                <span className="block text-xs text-slate-600">
+                <span className="block font-semibold">Cash in person</span>
+                <span className="block text-sm text-muted">
                   Reserve the item and pay the seller when you meet.
                 </span>
               </span>
@@ -115,15 +113,15 @@ export function BuyPanel({ listing }: { listing: Listing }) {
         </fieldset>
 
         {mode === 'CASH' ? (
-          <div className="flex gap-3 rounded-xl bg-amber-50 p-3">
+          <div className="flex gap-3 bg-note p-3">
             <input
               id={disclaimerId}
               type="checkbox"
               checked={accepted}
               onChange={(e) => setAccepted(e.target.checked)}
-              className="mt-1"
+              className="tick-box mt-0.5"
             />
-            <label htmlFor={disclaimerId} className="text-sm text-amber-900">
+            <label htmlFor={disclaimerId} className="text-sm">
               I understand that Campus Sale does not handle or mediate cash orders: there is no
               escrow, refund or dispute process, and I pay the seller directly when we meet.
             </label>

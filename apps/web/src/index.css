@@ -1,17 +1,150 @@
 @import 'tailwindcss';
 
-/* One accent and a neutral ramp, so the shell already looks like a product
-   rather than default Tailwind blue everywhere. */
+/*
+ * The "campus noticeboard" look: ink on paper, one marker red, square corners.
+ *
+ * Tailwind's own colours, corner radii and shadows are switched off, so a page
+ * can only use what is defined here.
+ */
 @theme {
-  --color-brand-50: oklch(0.97 0.02 165);
-  --color-brand-100: oklch(0.94 0.04 165);
-  --color-brand-500: oklch(0.63 0.13 165);
-  --color-brand-600: oklch(0.55 0.12 165);
-  --color-brand-700: oklch(0.46 0.1 165);
+  --color-*: initial;
+  --radius-*: initial;
+  --shadow-*: initial;
+
+  --font-sans: 'Work Sans', ui-sans-serif, system-ui, sans-serif;
+  --font-display: 'Barlow Condensed', 'Arial Narrow', ui-sans-serif, sans-serif;
+
+  --color-white: #ffffff;
+  --color-paper: #f2ebdd;
+  --color-card: #fffdf7;
+  --color-ink: #1a1714;
+  --color-muted: #5b5346;
+  --color-red: #c62d24;
+  --color-red-dark: #a3241d; /* hover on red */
+  --color-rule: #d8cdb8;
+  --color-done: #2e7d4f;
+  --color-note: #fff6c9;
+  --color-avatar: #e9c46a;
+  --color-tape: rgba(233, 196, 106, 0.75);
+
+  /* The photo slot, with and without a photo, and dashed outlines. */
+  --color-photo: #e4daca;
+  --color-no-photo: #efe7d8;
+  --color-edge: #cbbfa8;
+
+  /* Only on the dark header. */
+  --color-red-on-ink: #ff6b5e;
+  --color-tabbar: #2a2521;
+  --color-tab: #e6ddcb;
+  --color-ink-line: #4a433c;
+
+  /* Disabled controls. */
+  --color-off-line: #b9ae9a;
+  --color-off: #6e6556;
+
+  --shadow-card: 0 3px 0 rgba(26, 23, 20, 0.12);
+  --shadow-note: 0 2px 0 rgba(26, 23, 20, 0.15);
 }
 
-html {
-  -webkit-text-size-adjust: 100%;
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    background: var(--color-paper);
+    color: var(--color-ink);
+  }
+
+  /* One focus ring for everything that can take focus. */
+  :focus-visible {
+    outline: 3px solid var(--color-red);
+    outline-offset: 3px;
+  }
+
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    outline-offset: 2px;
+  }
+
+  /* Marker red is too dark to see against the ink header. */
+  .on-ink :focus-visible {
+    outline-color: var(--color-red-on-ink);
+  }
+}
+
+/* Headings, buttons, prices and labels. */
+@utility condensed {
+  font-family: var(--font-display);
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+/* The small label above a heading or on a note. */
+@utility eyebrow {
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  line-height: 1.3;
+  text-transform: uppercase;
+  color: var(--color-red);
+}
+
+/* The label of a form control or a row of filters. */
+@utility field-label {
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--color-muted);
+}
+
+/* A little crooked; --tilt is set per item (see components/Pinned.tsx). */
+@utility tilted {
+  rotate: var(--tilt, 0deg);
+}
+
+/* Straightens and lifts under the pointer, unless the user asked for less motion. */
+@utility lifts {
+  @media (hover: hover) and (prefers-reduced-motion: no-preference) {
+    transition:
+      rotate 0.15s ease,
+      translate 0.15s ease;
+
+    &:hover {
+      rotate: 0deg;
+      translate: 0 -4px;
+    }
+  }
+}
+
+/* A native select with a square arrow instead of the browser's own. */
+@utility select-arrow {
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8' fill='none' stroke='%231a1714' stroke-width='2'%3E%3Cpath d='M1 1.5l5 5 5-5'/%3E%3C/svg%3E");
+  background-position: right 12px center;
+  background-repeat: no-repeat;
+  background-size: 12px 8px;
+  padding-right: 36px;
+}
+
+/* A square checkbox or radio; the browser draws its own with round corners. */
+@utility tick-box {
+  appearance: none;
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  border: 2px solid var(--color-ink);
+  background: var(--color-white) center / 12px no-repeat;
+  cursor: pointer;
+
+  &:checked {
+    background-color: var(--color-ink);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23f2ebdd' stroke-width='2'%3E%3Cpath d='M1.5 6.5l3 3 6-7'/%3E%3C/svg%3E");
+  }
 }
 
 /* Respect the OS setting for people who ask for less motion. */

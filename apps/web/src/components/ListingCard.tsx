@@ -1,80 +1,91 @@
 import { Link } from 'react-router';
+import { useAuth } from '../lib/auth';
 import { CONDITION_LABELS, formatAge, formatPrice, type ListingSummary } from '../lib/listings';
+import { useSaved } from '../lib/useSaved';
+import { Pinned, PriceSticker } from './Pinned';
 import { RatingBadge } from './Reviews';
-import { Badge } from './ui';
+import { BookmarkIcon, CameraIcon } from './icons';
+import { CashTag, VerifiedTag } from './ui';
 
 /**
- * A listing's cover image, or a tinted tile when it has none.
- *
- * Every category gets its own hue so a page of imageless listings still reads as
- * a grid of distinct things rather than a column of identical grey boxes.
+ * A listing's cover image, or an empty photo slot when it has none. `compact`
+ * is for thumbnails, where the words would not fit.
  */
-export function CoverImage({
-  url,
-  title,
-  categorySlug,
-  className = '',
-}: {
-  url: string | null;
-  title: string;
-  categorySlug: string;
-  className?: string;
-}) {
-  const tints: Record<string, string> = {
-    books: 'from-amber-100 to-amber-200 text-amber-800',
-    electronics: 'from-sky-100 to-sky-200 text-sky-800',
-    cycles: 'from-emerald-100 to-emerald-200 text-emerald-800',
-    'hostel-essentials': 'from-rose-100 to-rose-200 text-rose-800',
-    notes: 'from-lime-100 to-lime-200 text-lime-800',
-    other: 'from-violet-100 to-violet-200 text-violet-800',
-  };
+export function CoverImage({ url, compact = false }: { url: string | null; compact?: boolean }) {
   if (url) {
-    return (
-      <img src={url} alt="" loading="lazy" className={`h-full w-full object-cover ${className}`} />
-    );
+    return <img src={url} alt="" loading="lazy" className="h-full w-full bg-photo object-cover" />;
   }
   return (
-    <div
-      aria-hidden="true"
-      className={`flex h-full w-full items-center justify-center bg-linear-to-br text-2xl font-bold ${tints[categorySlug] ?? tints['other']} ${className}`}
-    >
-      {title.trim().charAt(0).toUpperCase()}
+    <div className="flex h-full w-full flex-col items-center justify-center gap-1.5 border-2 border-dashed border-edge bg-no-photo text-muted">
+      <CameraIcon />
+      <span className={compact ? 'sr-only' : 'condensed text-base tracking-[0.1em]'}>
+        No photo yet
+      </span>
     </div>
   );
 }
 
-export function ListingCard({ listing }: { listing: ListingSummary }) {
+/** The thumbnail of a row. The row's title is the real link; this one is for the mouse. */
+export function RowThumbnail({ to, url }: { to: string; url: string | null }) {
   return (
-    <Link
-      to={`/listings/${listing.id}`}
-      className="group flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition-shadow hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600"
-    >
-      <div className="aspect-4/3 overflow-hidden bg-slate-100">
-        <CoverImage
-          url={listing.coverImageUrl}
-          title={listing.title}
-          categorySlug={listing.category.slug}
-          className="transition-transform duration-200 group-hover:scale-[1.02]"
-        />
-      </div>
-      <div className="flex flex-1 flex-col gap-2 p-4">
-        <div className="flex items-start justify-between gap-3">
-          <h3 className="line-clamp-2 text-sm font-semibold text-slate-900">{listing.title}</h3>
-          <p className="shrink-0 text-sm font-bold text-slate-900">
-            {formatPrice(listing.pricePaise)}
-          </p>
-        </div>
-        <p className="line-clamp-2 text-xs text-slate-600">{listing.description}</p>
-        <div className="mt-auto flex flex-wrap items-center gap-1.5 pt-1">
-          <Badge>{CONDITION_LABELS[listing.condition]}</Badge>
-          <Badge tone="brand">{listing.category.name}</Badge>
-          {listing.cashEnabled ? <Badge tone="warn">Cash ok</Badge> : null}
-        </div>
-        <p className="truncate text-xs text-slate-500">
-          {listing.location} · {formatAge(listing.createdAt)}
-        </p>
-        {listing.seller.rating.count > 0 ? <RatingBadge rating={listing.seller.rating} /> : null}
-      </div>
+    <Link to={to} className="size-20 shrink-0 sm:size-24" aria-hidden="true" tabIndex={-1}>
+      <CoverImage url={url} compact />
     </Link>
+  );
+}
+
+function SaveButton({ listing }: { listing: ListingSummary }) {
+  const { saved, busy, toggle } = useSaved(listing.id);
+  return (
+    <button
+      type="button"
+      aria-label={`Save ${listing.title}`}
+      aria-pressed={saved}
+      disabled={busy}
+      onClick={toggle}
+      className={`absolute top-6 left-5.5 z-10 grid size-11 cursor-pointer place-items-center border-2 ${
+        saved ? 'border-red bg-red text-white' : 'border-ink bg-card text-ink'
+      }`}
+    >
+      <BookmarkIcon filled={saved} />
+    </button>
+  );
+}
+
+/**
+ * An index card on the board. The title's link is stretched over the whole
+ * card, so the save button can sit on top of it without being inside a link.
+ */
+export function ListingCard({ listing, index = 0 }: { listing: ListingSummary; index?: number }) {
+  const { user } = useAuth();
+  const { seller } = listing;
+  return (
+    <Pinned index={index} lifts className="flex h-full flex-col p-3.5 pb-4.5">
+      <div className="aspect-4/3">
+        <CoverImage url={listing.coverImageUrl} />
+      </div>
+      <PriceSticker index={index}>{formatPrice(listing.pricePaise)}</PriceSticker>
+      {/* The API refuses to save your own listing. */}
+      {seller.id === user?.id ? null : <SaveButton listing={listing} />}
+
+      <h3 className="condensed mt-3.5 mb-1 line-clamp-2 text-[26px] leading-[1.05]">
+        <Link
+          to={`/listings/${listing.id}`}
+          className="outline-none after:absolute after:inset-0 focus-visible:after:outline-3 focus-visible:after:outline-offset-3 focus-visible:after:outline-red"
+        >
+          {listing.title}
+        </Link>
+      </h3>
+      <p className="text-sm text-muted">
+        <span>{CONDITION_LABELS[listing.condition]}</span> · {listing.location} ·{' '}
+        {formatAge(listing.createdAt)}
+      </p>
+      <div className="mt-auto flex flex-wrap items-center gap-1.5 pt-2.5 text-sm">
+        <strong className="font-semibold">{seller.name}</strong>
+        <VerifiedTag />
+        {seller.rating.count > 0 ? <RatingBadge rating={seller.rating} /> : <span>New seller</span>}
+        {listing.cashEnabled ? <CashTag className="ml-auto" /> : null}
+      </div>
+    </Pinned>
   );
 }

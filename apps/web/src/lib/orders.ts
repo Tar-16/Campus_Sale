@@ -1,6 +1,6 @@
 /** Order types and labels. Mirrors the API (apps/api/src/orders). */
 
-import { formatDateTime } from './listings';
+import { formatDateTime, formatPrice } from './listings';
 
 export type PaymentMode = 'ESCROW' | 'CASH';
 export type OrderTab = 'buying' | 'selling';
@@ -60,7 +60,7 @@ type Tone = 'neutral' | 'brand' | 'warn' | 'good' | 'bad';
 
 export const ORDER_STATUS: Record<OrderStatus, { label: string; tone: Tone }> = {
   pending_payment: { label: 'Awaiting payment', tone: 'warn' },
-  paid_held: { label: 'Paid, held in escrow', tone: 'brand' },
+  paid_held: { label: 'Held in escrow', tone: 'brand' },
   disputed: { label: 'Disputed', tone: 'bad' },
   reserved: { label: 'Reserved for cash meetup', tone: 'brand' },
   completed: { label: 'Completed', tone: 'good' },
@@ -111,8 +111,28 @@ export function orderErrorMessage(code: string): string {
   }
 }
 
+/** The same line for an admin, who is not a side of the order. */
+function adminNextStep(order: Order): string {
+  const { buyer, seller, listing } = order;
+  switch (order.status) {
+    case 'pending_payment':
+      return `Waiting for ${buyer.name} to pay.`;
+    case 'paid_held':
+      return `The money is held until ${seller.name} enters ${buyer.name}'s handover code.`;
+    case 'reserved':
+      return `${buyer.name} and ${seller.name} meet at ${listing.location}; both have to confirm.`;
+    case 'completed':
+      return order.paymentMode === 'CASH'
+        ? 'Both sides confirmed the meetup.'
+        : `This order is complete and ${seller.name} has been paid.`;
+    default:
+      return nextStep({ ...order, viewerRole: 'buyer' });
+  }
+}
+
 /** One line on what happens next, from the viewer's side. */
 export function nextStep(order: Order): string {
+  if (order.viewerRole === 'admin') return adminNextStep(order);
   const other = order.viewerRole === 'buyer' ? order.seller.name : order.buyer.name;
   const deadline = order.expiresAt ? formatDateTime(order.expiresAt) : null;
   switch (order.status) {
@@ -122,7 +142,7 @@ export function nextStep(order: Order): string {
         : `Waiting for ${other} to pay (until ${deadline}).`;
     case 'paid_held':
       return order.viewerRole === 'buyer'
-        ? `Paid; the money is held until you have the item. Meet ${other} at ${order.listing.location} and show your handover code.`
+        ? `Meet ${other} at ${order.listing.location}, check the item, then show your handover code. The money is held until you do.`
         : `${other} has paid; the money is held for you. Meet at ${order.listing.location} and enter their handover code to get paid.`;
     case 'disputed':
       return 'A dispute is open. An admin will decide whether to refund or release the money.';
@@ -147,5 +167,102 @@ export function nextStep(order: Order): string {
       return 'This order was cancelled before any money moved.';
     case 'no_show':
       return 'The meetup was not confirmed in time, so the reservation lapsed.';
+  }
+}
+
+export interface ProgressStep {
+  label: string;
+  note?: string;
+  /** `ended` is a stop short of the goal: refunded, expired, cancelled. */
+  state: 'done' | 'current' | 'todo' | 'ended';
+}
+
+/** The order's way from payment to payout (or to wherever it stopped). */
+export function orderProgress(order: Order): ProgressStep[] {
+  const price = formatPrice(order.amountPaise);
+  const isBuyer = order.viewerRole === 'buyer';
+  const isSeller = order.viewerRole === 'seller';
+  const ordered = `Ordered ${formatDateTime(order.createdAt)}`;
+
+  const paid: ProgressStep = { label: 'Paid', note: ordered, state: 'done' };
+  const held: ProgressStep = { label: 'Held in escrow', note: `${price} held`, state: 'done' };
+  const handedOver: ProgressStep = {
+    label: 'Handed over',
+    note: isBuyer
+      ? 'Seller enters your code'
+      : isSeller
+        ? "You enter the buyer's code"
+        : "Seller enters the buyer's code",
+    state: 'todo',
+  };
+  const released: ProgressStep = {
+    label: 'Released',
+    note: isSeller ? 'Money goes to you' : 'Money goes to the seller',
+    state: 'todo',
+  };
+  const placed: ProgressStep = {
+    label: order.paymentMode === 'CASH' ? 'Reserved' : 'Ordered',
+    note: formatDateTime(order.createdAt),
+    state: 'done',
+  };
+
+  switch (order.status) {
+    case 'pending_payment':
+      return [
+        {
+          label: 'Payment due',
+          note: order.expiresAt ? `By ${formatDateTime(order.expiresAt)}` : undefined,
+          state: 'current',
+        },
+        { ...held, note: 'We hold the money', state: 'todo' },
+        handedOver,
+        released,
+      ];
+    case 'paid_held':
+      return [
+        paid,
+        { ...held, note: `Now · ${price} safe with us`, state: 'current' },
+        handedOver,
+        released,
+      ];
+    case 'disputed':
+      return [
+        paid,
+        held,
+        { label: 'Disputed', note: 'An admin is looking into it', state: 'current' },
+        { label: 'Decision', note: 'Refund or release', state: 'todo' },
+      ];
+    case 'completed':
+      if (order.paymentMode === 'CASH') {
+        return [placed, { label: 'Met and paid', note: 'Both sides confirmed', state: 'done' }];
+      }
+      return [
+        paid,
+        held,
+        { ...handedOver, note: undefined, state: 'done' },
+        {
+          ...released,
+          note: isSeller ? `${price} went to you` : `${price} went to the seller`,
+          state: 'done',
+        },
+      ];
+    case 'refunded':
+      return [
+        paid,
+        held,
+        { label: 'Refunded', note: `${price} went back to the buyer`, state: 'ended' },
+      ];
+    case 'expired':
+      return [placed, { label: 'Expired', note: 'Nobody was charged', state: 'ended' }];
+    case 'cancelled':
+      return [placed, { label: 'Cancelled', note: 'No money moved', state: 'ended' }];
+    case 'reserved':
+      return [
+        placed,
+        { label: 'Meet and pay', note: `${price} in cash`, state: 'current' },
+        { label: 'Confirmed', note: 'Both sides say it happened', state: 'todo' },
+      ];
+    case 'no_show':
+      return [placed, { label: 'No-show', note: 'The reservation lapsed', state: 'ended' }];
   }
 }
