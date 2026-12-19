@@ -3,11 +3,10 @@ import { deflateSync } from 'node:zlib';
 /**
  * Builds a small PNG with a vertical two-tone gradient.
  *
- * The seed script needs real image bytes so the demo exercises the actual
- * StorageProvider and the real `<img>` path rather than a special case for fake
- * data. Written by hand because pulling an image library into the dependency
- * tree to draw a rectangle would be a poor trade, and because an obviously
- * synthetic tile is more honest than stock photos of other people's bicycles.
+ * The fallback for the demo photographs (DEMO_PHOTOS=generated). Real image
+ * bytes, so the demo still exercises the actual StorageProvider and the real
+ * `<img>` path. Written by hand because pulling an image library into the
+ * dependency tree to draw a rectangle would be a poor trade.
  */
 export function placeholderPng(
   width: number,

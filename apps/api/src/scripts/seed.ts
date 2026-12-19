@@ -4,6 +4,7 @@ import { createDb, type Db } from '../db.js';
 import { LocalDiskStorage } from '../storage/localDisk.js';
 import type { StorageProvider } from '../storage/provider.js';
 import { SEED_USERS, insertCatalogue } from './catalogue.js';
+import { demoPhotosFromEnv } from './demoPhotos.js';
 
 /**
  * Fills an empty database with a campus that looks lived-in:
@@ -20,6 +21,7 @@ import { SEED_USERS, insertCatalogue } from './catalogue.js';
 
 async function main() {
   const config = loadConfig();
+  const photos = demoPhotosFromEnv();
   const db = createDb(config.databaseUrl);
   const storage = new LocalDiskStorage(
     resolve(process.cwd(), config.uploads.dir),
@@ -31,7 +33,7 @@ async function main() {
 
   try {
     await reset(db, storage, emails);
-    const { listings, saved } = await insertCatalogue(db, storage, domain);
+    const { listings, saved } = await insertCatalogue(db, storage, domain, photos);
     const withImages = await db.listingImage.count();
     console.log(
       `Seeded ${SEED_USERS.length} users, ${listings.size} listings, ${withImages} images, ${saved} saved items.`,

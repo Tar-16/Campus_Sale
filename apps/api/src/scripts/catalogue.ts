@@ -1,10 +1,11 @@
 import type { Db } from '../db.js';
 import type { ListingCondition } from '../generated/prisma/enums.js';
 import type { StorageProvider } from '../storage/provider.js';
+import { type DemoPhotos, readDemoPhoto } from './demoPhotos.js';
 import { placeholderPng } from './placeholderImage.js';
 
 // The campus both seed scripts start from: five students, their listings with
-// placeholder photos, and a few saved items. seed.ts adds it to an existing
+// photos, and a few saved items. seed.ts adds it to an existing
 // database; demo/reset.ts builds order history on top of it.
 
 export const SEED_USERS = [
@@ -29,6 +30,9 @@ export interface SeedListing {
   cash?: boolean;
   /** Days from now; omitted means no deadline. */
   sellByInDays?: number;
+  /** File in assets/, used when DEMO_PHOTOS=real. Omitted: the listing has no photo. */
+  photo?: string;
+  /** How many coloured tiles to draw when DEMO_PHOTOS=generated. */
   images?: number;
 }
 
@@ -45,6 +49,7 @@ export const LISTINGS: SeedListing[] = [
     location: 'Hostel 5, Room 212',
     cash: true,
     images: 2,
+    photo: 'mountain-bike.jpg',
   },
   {
     seller: 'rohan',
@@ -57,6 +62,7 @@ export const LISTINGS: SeedListing[] = [
     location: 'Hostel 2 parking',
     sellByInDays: 20,
     images: 1,
+    photo: 'hybrid-bike.jpg',
   },
   {
     seller: 'diya',
@@ -68,6 +74,7 @@ export const LISTINGS: SeedListing[] = [
     condition: 'FAIR',
     location: 'Near the library stand',
     cash: true,
+    photo: 'old-roadster.jpg',
   },
   {
     seller: 'kabir',
@@ -78,6 +85,7 @@ export const LISTINGS: SeedListing[] = [
     rupees: 700,
     condition: 'GOOD',
     location: 'Hostel 7 common room',
+    photo: 'cycle-helmet.jpg',
   },
 
   // --- Books -----------------------------------------------------------------
@@ -91,6 +99,7 @@ export const LISTINGS: SeedListing[] = [
     condition: 'GOOD',
     location: 'CSE department reading room',
     images: 1,
+    photo: 'blue-hardcover.jpg',
   },
   {
     seller: 'aarav',
@@ -101,6 +110,7 @@ export const LISTINGS: SeedListing[] = [
     rupees: 450,
     condition: 'GOOD',
     location: 'Hostel 5, Room 212',
+    photo: 'grey-hardcover.jpg',
   },
   {
     seller: 'rohan',
@@ -112,6 +122,7 @@ export const LISTINGS: SeedListing[] = [
     condition: 'GOOD',
     location: 'Hostel 2, Room 104',
     cash: true,
+    photo: 'open-textbooks.jpg',
   },
   {
     seller: 'ishita',
@@ -122,6 +133,7 @@ export const LISTINGS: SeedListing[] = [
     rupees: 500,
     condition: 'FAIR',
     location: 'ECE block, lab 3',
+    photo: 'textbook-diagram.jpg',
   },
   {
     seller: 'kabir',
@@ -155,6 +167,7 @@ export const LISTINGS: SeedListing[] = [
     condition: 'GOOD',
     location: 'Hostel 9 common room',
     cash: true,
+    photo: 'three-books.jpg',
   },
 
   // --- Electronics -----------------------------------------------------------
@@ -168,6 +181,7 @@ export const LISTINGS: SeedListing[] = [
     condition: 'LIKE_NEW',
     location: 'Hostel 2, Room 104',
     images: 1,
+    photo: 'calculator.jpg',
   },
   {
     seller: 'aarav',
@@ -179,6 +193,7 @@ export const LISTINGS: SeedListing[] = [
     condition: 'GOOD',
     location: 'Hostel 5 study room',
     cash: true,
+    photo: 'compact-keyboard.jpg',
   },
   {
     seller: 'kabir',
@@ -191,6 +206,7 @@ export const LISTINGS: SeedListing[] = [
     location: 'Hostel 7, Room 318',
     sellByInDays: 14,
     images: 2,
+    photo: 'monitor.jpg',
   },
   {
     seller: 'ishita',
@@ -202,6 +218,7 @@ export const LISTINGS: SeedListing[] = [
     condition: 'GOOD',
     location: 'ECE block, lab 3',
     images: 1,
+    photo: 'arduino-kit.jpg',
   },
   {
     seller: 'diya',
@@ -212,6 +229,7 @@ export const LISTINGS: SeedListing[] = [
     rupees: 900,
     condition: 'FAIR',
     location: 'Hostel 9, Room 11',
+    photo: 'headphones.jpg',
   },
   {
     seller: 'rohan',
@@ -223,6 +241,7 @@ export const LISTINGS: SeedListing[] = [
     condition: 'GOOD',
     location: 'Hostel 2 parking',
     cash: true,
+    photo: 'table-fan.jpg',
   },
   {
     seller: 'aarav',
@@ -233,6 +252,7 @@ export const LISTINGS: SeedListing[] = [
     rupees: 1600,
     condition: 'NEW',
     location: 'Hostel 5, Room 212',
+    photo: 'wall-charger.jpg',
   },
   {
     seller: 'kabir',
@@ -243,6 +263,7 @@ export const LISTINGS: SeedListing[] = [
     rupees: 2200,
     condition: 'GOOD',
     location: 'Library entrance',
+    photo: 'portable-drive.jpg',
   },
 
   // --- Hostel essentials -----------------------------------------------------
@@ -256,6 +277,7 @@ export const LISTINGS: SeedListing[] = [
     condition: 'LIKE_NEW',
     location: 'Hostel 9, Room 11',
     images: 1,
+    photo: 'desk-lamp.jpg',
   },
   {
     seller: 'aarav',
@@ -267,6 +289,7 @@ export const LISTINGS: SeedListing[] = [
     condition: 'GOOD',
     location: 'Hostel 5, Room 212',
     cash: true,
+    photo: 'buckets-and-mugs.jpg',
   },
   {
     seller: 'diya',
@@ -279,6 +302,7 @@ export const LISTINGS: SeedListing[] = [
     location: 'Hostel 9, ground floor',
     sellByInDays: 10,
     cash: true,
+    photo: 'mattress.jpg',
   },
   {
     seller: 'rohan',
@@ -289,6 +313,7 @@ export const LISTINGS: SeedListing[] = [
     rupees: 600,
     condition: 'GOOD',
     location: 'Hostel 2 pantry',
+    photo: 'electric-kettle.jpg',
   },
   {
     seller: 'kabir',
@@ -299,6 +324,7 @@ export const LISTINGS: SeedListing[] = [
     rupees: 500,
     condition: 'LIKE_NEW',
     location: 'Hostel 7, Room 318',
+    photo: 'clothes-rack.jpg',
   },
   {
     seller: 'ishita',
@@ -309,6 +335,7 @@ export const LISTINGS: SeedListing[] = [
     rupees: 300,
     condition: 'GOOD',
     location: 'Hostel 9 common room',
+    photo: 'desk-organiser.jpg',
   },
   {
     seller: 'diya',
@@ -320,6 +347,7 @@ export const LISTINGS: SeedListing[] = [
     condition: 'LIKE_NEW',
     location: 'Hostel 9, Room 11',
     images: 1,
+    photo: 'quilt.jpg',
   },
 
   // --- Notes -----------------------------------------------------------------
@@ -333,6 +361,7 @@ export const LISTINGS: SeedListing[] = [
     condition: 'GOOD',
     location: 'CSE department reading room',
     images: 1,
+    photo: 'handwritten-notes.jpg',
   },
   {
     seller: 'rohan',
@@ -344,6 +373,7 @@ export const LISTINGS: SeedListing[] = [
     condition: 'GOOD',
     location: 'Mechanical block corridor',
     cash: true,
+    photo: 'worked-problems.jpg',
   },
   {
     seller: 'ishita',
@@ -378,6 +408,7 @@ export const LISTINGS: SeedListing[] = [
     location: 'Music room, student centre',
     cash: true,
     images: 2,
+    photo: 'acoustic-guitar.jpg',
   },
   {
     seller: 'kabir',
@@ -389,6 +420,7 @@ export const LISTINGS: SeedListing[] = [
     condition: 'GOOD',
     location: 'Sports complex',
     images: 1,
+    photo: 'badminton-racquets.jpg',
   },
   {
     seller: 'aarav',
@@ -400,6 +432,7 @@ export const LISTINGS: SeedListing[] = [
     condition: 'LIKE_NEW',
     location: 'Hostel 5, Room 212',
     sellByInDays: 25,
+    photo: 'formal-shoes.jpg',
   },
   {
     seller: 'ishita',
@@ -411,6 +444,7 @@ export const LISTINGS: SeedListing[] = [
     condition: 'GOOD',
     location: 'Hostel 9, Room 11',
     cash: true,
+    photo: 'trekking-backpack.jpg',
   },
 ];
 
@@ -454,6 +488,7 @@ export async function insertCatalogue(
   db: Db,
   storage: StorageProvider,
   domain: string,
+  photos: DemoPhotos,
 ): Promise<Catalogue> {
   const users = new Map<Handle, string>();
   for (const user of SEED_USERS) {
@@ -470,7 +505,12 @@ export async function insertCatalogue(
     const createdAt = new Date(Date.now() - (LISTINGS.length - index) * 19 * 3_600_000);
     listings.set(
       item.title,
-      await insertListing(db, storage, { ...item, sellerId: users.get(item.seller)!, createdAt }),
+      await insertListing(
+        db,
+        storage,
+        { ...item, sellerId: users.get(item.seller)!, createdAt },
+        photos,
+      ),
     );
   }
 
@@ -493,6 +533,7 @@ export async function insertListing(
   db: Db,
   storage: StorageProvider,
   item: Omit<SeedListing, 'seller'> & { sellerId: string; createdAt: Date },
+  photos: DemoPhotos,
 ): Promise<string> {
   const category = await db.category.findUnique({ where: { slug: item.category } });
   if (!category) throw new Error(`seed references unknown category: ${item.category}`);
@@ -513,22 +554,9 @@ export async function insertListing(
     },
   });
 
-  const [top, bottom] = CATEGORY_COLOURS[item.category] ?? CATEGORY_COLOURS['other']!;
-  for (let position = 0; position < (item.images ?? 0); position++) {
-    // A slightly different shade per slot, so a gallery of two is visibly two.
-    const shift = position * 18;
-    const png = placeholderPng(
-      800,
-      600,
-      top.map((c) => Math.max(0, c - shift)) as [number, number, number],
-      bottom.map((c) => Math.max(0, c - shift)) as [number, number, number],
-    );
-    const stored = await storage.put({
-      prefix: `listings/${listing.id}`,
-      extension: 'png',
-      contentType: 'image/png',
-      body: png,
-    });
+  const images = photos === 'real' ? realImages(item) : generatedImages(item);
+  for (const [position, image] of images.entries()) {
+    const stored = await storage.put({ prefix: `listings/${listing.id}`, ...image });
     await db.listingImage.create({
       data: {
         listingId: listing.id,
@@ -540,6 +568,28 @@ export async function insertListing(
     });
   }
   return listing.id;
+}
+
+type SeedImage = Omit<Parameters<StorageProvider['put']>[0], 'prefix'>;
+
+function realImages(item: Pick<SeedListing, 'photo'>): SeedImage[] {
+  if (!item.photo) return [];
+  return [{ extension: 'jpg', contentType: 'image/jpeg', body: readDemoPhoto(item.photo) }];
+}
+
+function generatedImages(item: Pick<SeedListing, 'category' | 'images'>): SeedImage[] {
+  const [top, bottom] = CATEGORY_COLOURS[item.category] ?? CATEGORY_COLOURS['other']!;
+  return Array.from({ length: item.images ?? 0 }, (_, position) => {
+    // A slightly different shade per slot, so a gallery of two is visibly two.
+    const shift = position * 18;
+    const shade = (colour: [number, number, number]) =>
+      colour.map((c) => Math.max(0, c - shift)) as [number, number, number];
+    return {
+      extension: 'png',
+      contentType: 'image/png',
+      body: placeholderPng(800, 600, shade(top), shade(bottom)),
+    };
+  });
 }
 
 /** Midnight UTC `days` from today, matching how a DATE column round-trips. */

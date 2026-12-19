@@ -9,7 +9,7 @@ let demo: DemoSummary;
 beforeAll(async () => {
   ({ db, close } = await createTestDb());
   const { config, storage } = createTestApp(db);
-  demo = await buildDemo({ db, config, storage });
+  demo = await buildDemo({ db, config, storage, photos: 'real' });
 }, 60_000);
 afterAll(() => close());
 
