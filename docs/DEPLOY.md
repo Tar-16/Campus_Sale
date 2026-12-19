@@ -90,8 +90,12 @@ The demo photos' URLs are built from it, so a wrong value shows as missing photo
 **This erases the database in `DATABASE_URL`.** From the repository, on an up-to-date `main`:
 
 ```bash
-ALLOW_REMOTE_RESET=true ALLOWED_EMAIL_DOMAINS=example.edu DEMO_PHOTOS=real DATABASE_URL='postgresql://…' npm run demo:reset
+printf 'Paste the Neon string, then press Enter: '; read -rs NEON_URL; echo; ALLOW_REMOTE_RESET=true ALLOWED_EMAIL_DOMAINS=example.edu DEMO_PHOTOS=real DATABASE_URL="$NEON_URL" npm run demo:reset; unset NEON_URL
 ```
+
+- It asks for the connection string from step 1, so the password stays out of your shell history.
+  Nothing shows as you paste.
+- It takes a few minutes against a remote database, most of them silent.
 
 - Without `ALLOW_REMOTE_RESET=true`, exactly that, `demo:reset` refuses any database that is not
   on localhost. Type it each time; do not put it in `.env`.
@@ -99,8 +103,8 @@ ALLOW_REMOTE_RESET=true ALLOWED_EMAIL_DOMAINS=example.edu DEMO_PHOTOS=real DATAB
 - `ALLOWED_EMAIL_DOMAINS` must match the API's, or the "Try as" buttons find no accounts.
 
 Run it again whenever you want the demo fresh. **Nothing resets it automatically**, and its open
-orders have real deadlines, so do it the day you share the link. The API can stay up; anyone
-signed in is signed out.
+orders have real deadlines, so do it the day you share the link. The API can stay up: it
+leaves overdue orders alone until the reset is done. Anyone signed in is signed out.
 
 ## 6. Check it
 

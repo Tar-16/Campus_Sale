@@ -8,6 +8,7 @@ import type { StorageProvider } from '../../storage/provider.js';
 import { demoPhotosFromEnv } from '../demoPhotos.js';
 import { assertResetAllowed } from './guard.js';
 import { buildDemo } from './history.js';
+import { pauseSweeps } from './pauseSweeps.js';
 
 /**
  * Erases the database and fills it with a demo of every feature:
@@ -16,7 +17,8 @@ import { buildDemo } from './history.js';
  *
  * Everything in the database goes, real accounts included. It runs only when
  * DATABASE_URL points at localhost, or with ALLOW_REMOTE_RESET=true for a hosted
- * demo (see guard.ts and docs/DEPLOY.md). The API may stay running.
+ * demo (see guard.ts and docs/DEPLOY.md). The API may stay running: its
+ * order sweeps wait until this is done (see pauseSweeps.ts).
  * DEMO_PHOTOS=generated swaps the photographs for plain coloured tiles.
  */
 async function main() {
@@ -27,6 +29,8 @@ async function main() {
     // The tiles are written to this machine's disk, where the remote API cannot see them.
     throw new Error('A remote database needs DEMO_PHOTOS=real: the photos are on the web app.');
   }
+  // Before anything is erased, and never released early: the process ending does it.
+  const resumeSweeps = await pauseSweeps(config.databaseUrl);
   console.log(`Erasing "${target.database}" on ${target.host}:${target.port}…`);
 
   const storage = new WithDemoPhotos(
@@ -76,6 +80,7 @@ async function main() {
     );
   } finally {
     await fresh.$disconnect();
+    await resumeSweeps();
   }
 }
 

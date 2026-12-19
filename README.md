@@ -297,7 +297,7 @@ use `npm run db:migrate -w @campus-sale/api`.
 
 | Suite      | Tests | Covers                                                                                                                           |
 | ---------- | ----- | -------------------------------------------------------------------------------------------------------------------------------- |
-| API        | 592   | Every legal and illegal transition, payments, auth, chat, moderation, malformed input on every route, database invariants, races |
+| API        | 593   | Every legal and illegal transition, payments, auth, chat, moderation, malformed input on every route, database invariants, races |
 | Web        | 140   | Pages and components against a stubbed API                                                                                       |
 | End to end | 5     | A full escrow sale in two browsers; every page at 375px, checked for overflow and with axe; portrait photos                      |
 
@@ -306,7 +306,7 @@ npm test
 ```
 
 The API tests run on PGlite, an in-process Postgres, so they need no Docker. The
-6 race tests need a real server and are skipped without one. To include them:
+7 race tests need a real server and are skipped without one. To include them:
 
 ```bash
 TEST_DATABASE_URL=postgresql://campus:campus@localhost:5433/postgres npm test
