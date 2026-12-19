@@ -8,7 +8,9 @@ import { PrismaClient } from '../generated/prisma/client.js';
 import { MockGateway, RecordingWebhookDispatcher } from '../payments/mock/gateway.js';
 import { MockPaymentProvider } from '../payments/mock/provider.js';
 import { PaymentService } from '../payments/service.js';
+import { pauseSweeps } from '../scripts/demo/pauseSweeps.js';
 import { baseEnv } from '../test/helpers.js';
+import { runSweep } from './queue.js';
 import { createOrder } from './service.js';
 import { type Actor, SYSTEM_ACTOR, orderTransition } from './stateMachine.js';
 import { RecordingOrderScheduler, runTimeout } from './timeouts.js';
@@ -29,6 +31,8 @@ const config = loadConfig(baseEnv);
 
 describe.skipIf(!adminUrl)('concurrency on real Postgres', () => {
   const dbName = `campus_test_${crypto.randomUUID().replaceAll('-', '').slice(0, 12)}`;
+  const url = new URL(adminUrl ?? 'postgresql://unset');
+  url.pathname = `/${dbName}`;
   let db: PrismaClient;
   let ctx: { db: PrismaClient; config: typeof config };
 
@@ -38,8 +42,6 @@ describe.skipIf(!adminUrl)('concurrency on real Postgres', () => {
     await admin.query(`CREATE DATABASE "${dbName}"`);
     await admin.end();
 
-    const url = new URL(adminUrl!);
-    url.pathname = `/${dbName}`;
     const setup = new pg.Client({ connectionString: url.toString() });
     await setup.connect();
     const dirs = readdirSync(migrationsDir, { withFileTypes: true })
@@ -267,5 +269,35 @@ describe.skipIf(!adminUrl)('concurrency on real Postgres', () => {
         expect(p.status).toBe('refunded');
       }
     }
+  });
+
+  it('a sweep leaves overdue orders alone while demo:reset is running', async () => {
+    const [seller, buyer] = [await user(), await user()];
+    const l = await listing(seller.id);
+    // Created an hour ago, as demo:reset does it: overdue before it can be paid.
+    const order = await createOrder(
+      { ...ctx, now: () => new Date(Date.now() - 3_600_000) },
+      { listingId: l.id, buyerId: buyer.id, paymentMode: 'ESCROW' },
+    );
+    const status = async () =>
+      (await db.order.findUniqueOrThrow({ where: { id: order.id } })).status;
+    let refundSweeps = 0;
+    const sweep = () => runSweep(ctx, async () => ++refundSweeps);
+
+    const resume = await pauseSweeps(url.toString());
+    try {
+      expect(await sweep()).toBe('paused');
+      expect(await status()).toBe('pending_payment');
+      expect(refundSweeps).toBe(0);
+      // A second reset must not start on top of the first.
+      await expect(pauseSweeps(url.toString(), 100)).rejects.toThrow(/Another demo:reset/);
+    } finally {
+      await resume();
+    }
+
+    // The server notices the closed connection a moment later.
+    await expect.poll(sweep).not.toBe('paused');
+    expect(await status()).toBe('expired');
+    expect(refundSweeps).toBe(1);
   });
 });
