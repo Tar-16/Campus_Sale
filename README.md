@@ -289,7 +289,7 @@ use `npm run db:migrate -w @campus-sale/api`.
 | ---------- | ----- | -------------------------------------------------------------------------------------------------------------------------------- |
 | API        | 543   | Every legal and illegal transition, payments, auth, chat, moderation, malformed input on every route, database invariants, races |
 | Web        | 128   | Pages and components against a stubbed API                                                                                       |
-| End to end | 4     | A full escrow sale in two browsers; every page at 375px, checked for overflow and with axe                                       |
+| End to end | 5     | A full escrow sale in two browsers; every page at 375px, checked for overflow and with axe; portrait photos                      |
 
 ```bash
 npm test
