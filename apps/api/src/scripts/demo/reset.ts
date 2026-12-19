@@ -2,34 +2,44 @@ import { execFileSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { loadConfig } from '../../config.js';
 import { createDb, type Db } from '../../db.js';
+import { WithDemoPhotos } from '../../storage/demoPhotos.js';
 import { LocalDiskStorage } from '../../storage/localDisk.js';
 import type { StorageProvider } from '../../storage/provider.js';
 import { demoPhotosFromEnv } from '../demoPhotos.js';
-import { assertLocalDatabase } from './guard.js';
+import { assertResetAllowed } from './guard.js';
 import { buildDemo } from './history.js';
 
 /**
- * Erases the LOCAL database and fills it with a demo of every feature:
+ * Erases the database and fills it with a demo of every feature:
  *
  *   npm run demo:reset
  *
  * Everything in the database goes, real accounts included. It runs only when
- * DATABASE_URL points at localhost (see guard.ts). The API may stay running.
+ * DATABASE_URL points at localhost, or with ALLOW_REMOTE_RESET=true for a hosted
+ * demo (see guard.ts and docs/DEPLOY.md). The API may stay running.
  * DEMO_PHOTOS=generated swaps the photographs for plain coloured tiles.
  */
 async function main() {
-  const target = assertLocalDatabase(process.env.DATABASE_URL);
+  const target = assertResetAllowed(process.env);
   const config = loadConfig();
   const photos = demoPhotosFromEnv();
+  if (target.remote && photos !== 'real') {
+    // The tiles are written to this machine's disk, where the remote API cannot see them.
+    throw new Error('A remote database needs DEMO_PHOTOS=real: the photos are on the web app.');
+  }
   console.log(`Erasing "${target.database}" on ${target.host}:${target.port}…`);
 
-  const storage = new LocalDiskStorage(
-    resolve(process.cwd(), config.uploads.dir),
-    `${config.apiPublicUrl}/uploads`,
+  const storage = new WithDemoPhotos(
+    new LocalDiskStorage(
+      resolve(process.cwd(), config.uploads.dir),
+      `${config.apiPublicUrl}/uploads`,
+    ),
+    config.webOrigin,
   );
   const db = createDb(config.databaseUrl);
   try {
-    await deleteStoredImages(db, storage);
+    // A remote API's uploads are on its own disk, not this one.
+    if (!target.remote) await deleteStoredImages(db, storage);
     // Not row by row: the ledger and audit log reject DELETE and TRUNCATE by design.
     await db.$executeRawUnsafe('DROP SCHEMA IF EXISTS public CASCADE');
     await db.$executeRawUnsafe('CREATE SCHEMA public');
@@ -54,7 +64,9 @@ async function main() {
         `Ready: ${demo.listings} listings, ${demo.reviews} reviews, ${demo.messages} messages, ${demo.openReports} open reports.`,
         `Orders: ${orders.join(', ')}.`,
         '',
-        'Sign in with one of these, and read the code in Mailpit (http://localhost:8026):',
+        target.remote
+          ? `Accounts (ALLOWED_EMAIL_DOMAINS on the API must start with ${config.allowedEmailDomains[0]}):`
+          : 'Sign in with one of these, and read the code in Mailpit (http://localhost:8026):',
         `  ${demo.emails.aarav}  a student who is buying and selling`,
         `  ${demo.emails.admin}  the admin, with disputes and reports waiting`,
         `  ${demo.emails.diya}, ${demo.emails.rohan}, ${demo.emails.ishita}, ${demo.emails.kabir}`,

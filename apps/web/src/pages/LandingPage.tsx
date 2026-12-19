@@ -1,5 +1,6 @@
 import { Pinned, StickyNote } from '../components/Pinned';
 import { Badge, ButtonLink } from '../components/ui';
+import { useDemoMode } from '../lib/useDemoMode';
 
 const STEPS = [
   {
@@ -22,6 +23,7 @@ const STEPS = [
 
 /** The front door for logged-out visitors: what escrow means here, in four steps. */
 export function LandingPage() {
+  const demo = useDemoMode();
   return (
     <div className="space-y-12 py-4 sm:space-y-16 sm:py-10">
       <section className="grid items-center gap-8 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] lg:gap-12">
@@ -36,7 +38,7 @@ export function LandingPage() {
           </p>
           <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-3">
             <ButtonLink to="/login" variant="accent">
-              Sign in with your college email
+              {demo ? 'Try the demo' : 'Sign in with your college email'}
             </ButtonLink>
             <a
               href="#how-it-works"

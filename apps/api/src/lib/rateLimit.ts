@@ -48,6 +48,14 @@ export function rateLimit(opts: {
     try {
       const n = await opts.store.hit(`${opts.name}:${req.ip ?? 'unknown'}`, opts.windowSeconds);
       if (n > opts.max) {
+        // Once per window. It is how to check TRUST_PROXY on a new host: the
+        // address should be the visitor's, not a proxy's (docs/DEPLOY.md).
+        if (n === opts.max + 1) {
+          const forwarded = req.headers['x-forwarded-for'] ?? 'none';
+          console.warn(
+            `rate limit "${opts.name}" reached by ${req.ip} (X-Forwarded-For: ${String(forwarded)})`,
+          );
+        }
         res.setHeader('Retry-After', String(opts.windowSeconds));
         res.status(429).json({ error: 'rate_limited' });
         return;

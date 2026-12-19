@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { Config } from '../config.js';
 import type { Db } from '../db.js';
 import { text } from '../lib/text.js';
+import { DEMO_ROLES, demoEmail } from './demo.js';
 import { AuthError } from './errors.js';
 import { requireAuth } from './middleware.js';
 import type { OtpService } from './otpService.js';
@@ -26,12 +27,12 @@ export function authRouter(deps: {
   const { config, db, otp, sessions } = deps;
   const router = Router();
 
-  // The refresh cookie is only ever sent to /auth/*, never to the rest of the API.
+  // The refresh cookie is only ever sent to the auth routes, never to the rest of the API.
   const cookieOptions: CookieOptions = {
     httpOnly: true,
     secure: config.cookie.secure,
     sameSite: config.cookie.sameSite,
-    path: '/auth',
+    path: config.cookie.path,
   };
   const setRefreshCookie = (res: Response, token: string) =>
     res.cookie(config.cookie.name, token, {
@@ -51,7 +52,23 @@ export function authRouter(deps: {
     role: u.role,
   });
 
+  // Only registered in demo mode: with DEMO_MODE off there is no such route, so
+  // no bug in a check can let anyone in without a code.
+  if (config.demoMode) {
+    router.post('/demo-login', async (req, res) => {
+      const { role } = z.object({ role: z.enum(DEMO_ROLES) }).parse(req.body);
+      const user = await db.user.findUnique({ where: { email: demoEmail(config, role) } });
+      // The demo data is missing, or was seeded for another ALLOWED_EMAIL_DOMAINS.
+      if (!user) throw new AuthError('demo_not_ready', 503);
+      if (user.bannedAt) throw new AuthError('account_banned', 403);
+      const session = await sessions.issue(user);
+      setRefreshCookie(res, session.refreshToken);
+      res.json({ accessToken: session.accessToken, user: publicUser(user) });
+    });
+  }
+
   router.post('/request-otp', async (req, res) => {
+    if (config.demoMode) throw new AuthError('demo_mode', 403);
     const body = requestOtpBody.parse(req.body);
     await otp.requestOtp(body.email);
     res.status(202).json({ ok: true }); // same response for new and existing users

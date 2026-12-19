@@ -1,6 +1,7 @@
 import type { Db } from '../db.js';
 import type { ListingCondition } from '../generated/prisma/enums.js';
-import type { StorageProvider } from '../storage/provider.js';
+import { DEMO_PHOTO_PREFIX } from '../storage/demoPhotos.js';
+import type { StorageProvider, StoredObject } from '../storage/provider.js';
 import { type DemoPhotos, readDemoPhoto } from './demoPhotos.js';
 import { placeholderPng } from './placeholderImage.js';
 
@@ -30,7 +31,7 @@ export interface SeedListing {
   cash?: boolean;
   /** Days from now; omitted means no deadline. */
   sellByInDays?: number;
-  /** File in assets/, used when DEMO_PHOTOS=real. Omitted: the listing has no photo. */
+  /** File in apps/web/public/demo, used when DEMO_PHOTOS=real. Omitted: the listing has no photo. */
   photo?: string;
   /** How many coloured tiles to draw when DEMO_PHOTOS=generated. */
   images?: number;
@@ -554,9 +555,8 @@ export async function insertListing(
     },
   });
 
-  const images = photos === 'real' ? realImages(item) : generatedImages(item);
-  for (const [position, image] of images.entries()) {
-    const stored = await storage.put({ prefix: `listings/${listing.id}`, ...image });
+  const images = photos === 'real' ? realImages(item) : await drawImages(storage, listing.id, item);
+  for (const [position, stored] of images.entries()) {
     await db.listingImage.create({
       data: {
         listingId: listing.id,
@@ -570,26 +570,40 @@ export async function insertListing(
   return listing.id;
 }
 
-type SeedImage = Omit<Parameters<StorageProvider['put']>[0], 'prefix'>;
-
-function realImages(item: Pick<SeedListing, 'photo'>): SeedImage[] {
+/** Nothing is uploaded: the web app already serves the photographs. */
+function realImages(item: Pick<SeedListing, 'photo'>): StoredObject[] {
   if (!item.photo) return [];
-  return [{ extension: 'jpg', contentType: 'image/jpeg', body: readDemoPhoto(item.photo) }];
+  return [
+    {
+      key: `${DEMO_PHOTO_PREFIX}${item.photo}`,
+      contentType: 'image/jpeg',
+      sizeBytes: readDemoPhoto(item.photo).byteLength,
+    },
+  ];
 }
 
-function generatedImages(item: Pick<SeedListing, 'category' | 'images'>): SeedImage[] {
+async function drawImages(
+  storage: StorageProvider,
+  listingId: string,
+  item: Pick<SeedListing, 'category' | 'images'>,
+): Promise<StoredObject[]> {
   const [top, bottom] = CATEGORY_COLOURS[item.category] ?? CATEGORY_COLOURS['other']!;
-  return Array.from({ length: item.images ?? 0 }, (_, position) => {
+  const stored: StoredObject[] = [];
+  for (let position = 0; position < (item.images ?? 0); position++) {
     // A slightly different shade per slot, so a gallery of two is visibly two.
     const shift = position * 18;
     const shade = (colour: [number, number, number]) =>
       colour.map((c) => Math.max(0, c - shift)) as [number, number, number];
-    return {
-      extension: 'png',
-      contentType: 'image/png',
-      body: placeholderPng(800, 600, shade(top), shade(bottom)),
-    };
-  });
+    stored.push(
+      await storage.put({
+        prefix: `listings/${listingId}`,
+        extension: 'png',
+        contentType: 'image/png',
+        body: placeholderPng(800, 600, shade(top), shade(bottom)),
+      }),
+    );
+  }
+  return stored;
 }
 
 /** Midnight UTC `days` from today, matching how a DATE column round-trips. */

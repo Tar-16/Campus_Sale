@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { Navigate, Outlet, Route, Routes } from 'react-router';
 import { Layout, Logo } from './components/Layout';
 import { PublicLayout } from './components/PublicLayout';
@@ -19,13 +20,30 @@ import { NotFoundPage } from './pages/NotFoundPage';
 import { OrderPage } from './pages/OrderPage';
 import { WishlistPage } from './pages/WishlistPage';
 
-/** Shown for the moment it takes to find out whether there is a session. */
+const SLOW_START_MS = 4_000;
+
+/**
+ * Shown while finding out whether there is a session: a moment, or about a
+ * minute when the API's free host has put it to sleep.
+ */
 function Splash() {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setSlow(true), SLOW_START_MS);
+    return () => clearTimeout(timer);
+  }, []);
   return (
     <div className="grid min-h-dvh place-items-center bg-ink" role="status">
       <span className="sr-only">Loading…</span>
-      <div aria-hidden="true" className="animate-pulse">
-        <Logo />
+      <div className="px-4 text-center text-paper">
+        <div aria-hidden="true" className="animate-pulse">
+          <Logo />
+        </div>
+        {slow ? (
+          <p className="mt-4 text-[15px]">
+            Waking up the server. The first visit can take about a minute.
+          </p>
+        ) : null}
       </div>
     </div>
   );

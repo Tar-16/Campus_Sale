@@ -62,7 +62,7 @@ beforeEach(async () => {
   await db.wishlistItem.deleteMany();
   await db.listingImage.deleteMany();
   await db.listing.deleteMany();
-  ctx.storage.objects.clear();
+  ctx.uploads.objects.clear();
   seller = await signIn();
   other = await signIn();
 });
@@ -383,7 +383,7 @@ describe('images', () => {
     expect(res.body.images).toHaveLength(1);
     expect(res.body.images[0].position).toBe(0);
     expect(res.body.images[0].url).toMatch(/^\/uploads\/listings\//);
-    expect(ctx.storage.objects.size).toBe(1);
+    expect(ctx.uploads.objects.size).toBe(1);
   });
 
   it('fills slots 0-4 and refuses a sixth image', async () => {
@@ -395,10 +395,10 @@ describe('images', () => {
 
   it('refuses a batch that would overflow, storing none of it', async () => {
     await attach(seller.accessToken, id, 4).expect(201);
-    const before = ctx.storage.objects.size;
+    const before = ctx.uploads.objects.size;
     await attach(seller.accessToken, id, 2).expect(409);
     expect(await db.listingImage.count({ where: { listingId: id } })).toBe(4);
-    expect(ctx.storage.objects.size).toBe(before);
+    expect(ctx.uploads.objects.size).toBe(before);
   });
 
   it('reuses the freed slot after an image is deleted', async () => {
@@ -421,7 +421,7 @@ describe('images', () => {
       .attach('images', NOT_AN_IMAGE, { filename: 'sneaky.png', contentType: 'image/png' })
       .expect(400);
     expect(res.body.error).toBe('unsupported_image_type');
-    expect(ctx.storage.objects.size).toBe(0);
+    expect(ctx.uploads.objects.size).toBe(0);
   });
 
   it('rejects a file over the size limit', async () => {
@@ -448,7 +448,7 @@ describe('images', () => {
   it('refuses an upload to someone else’s listing', async () => {
     const res = await attach(other.accessToken, id, 1).expect(403);
     expect(res.body.error).toBe('not_listing_owner');
-    expect(ctx.storage.objects.size).toBe(0);
+    expect(ctx.uploads.objects.size).toBe(0);
   });
 
   it('refuses an upload once the listing is no longer ACTIVE', async () => {
@@ -464,7 +464,7 @@ describe('images', () => {
       .set(auth(seller.accessToken))
       .expect(204);
     expect(await db.listingImage.count({ where: { listingId: id } })).toBe(0);
-    expect(ctx.storage.objects.size).toBe(0);
+    expect(ctx.uploads.objects.size).toBe(0);
   });
 
   it('refuses an image deletion by anyone else', async () => {

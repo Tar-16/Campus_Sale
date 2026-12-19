@@ -34,6 +34,7 @@ export function stubApi(): ApiClient {
     (api as unknown as { emitSession: (u: PublicUser) => void }).emitSession(testUser);
     return 'tok';
   });
+  vi.spyOn(api, 'config').mockResolvedValue({ demoMode: false });
   vi.spyOn(api, 'categories').mockResolvedValue({ categories: CATEGORIES });
   vi.spyOn(api, 'wishlist').mockResolvedValue({ items: [] });
   return api;

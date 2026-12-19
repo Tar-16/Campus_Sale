@@ -2,7 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { type Socket, io } from 'socket.io-client';
 import { useAuth } from './auth';
-import { API_URL } from './config';
+import { SOCKET_URL } from './config';
 import type { AppNotification } from './trust';
 
 /**
@@ -87,11 +87,12 @@ export function RealtimeProvider({
 }
 
 function defaultSocket(getToken: () => string | null): Socket {
-  return io(API_URL, {
+  return io(SOCKET_URL, {
     autoConnect: false,
     // Called on every connection attempt, so a reconnect sends the new token.
     auth: (cb) => cb({ token: getToken() }),
-    transports: ['websocket', 'polling'],
+    // No long-polling: pages load the same data over REST when the socket is down.
+    transports: ['websocket'],
   });
 }
 

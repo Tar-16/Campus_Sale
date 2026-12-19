@@ -2,8 +2,9 @@ import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router';
 import { Pinned } from '../components/Pinned';
 import { Button, Field, FormError, LinkButton, useDocumentTitle } from '../components/ui';
-import { ApiError } from '../lib/api';
+import { ApiError, type DemoRole } from '../lib/api';
 import { useAuth } from '../lib/auth';
+import { useDemoMode } from '../lib/useDemoMode';
 
 /** Human wording for the API's error codes. */
 function message(err: unknown): string {
@@ -23,6 +24,10 @@ function message(err: unknown): string {
       return 'Too many requests. Try again in a minute.';
     case 'email_send_failed':
       return 'We could not send the email. Try again shortly.';
+    case 'demo_mode':
+      return 'This is a demo, so no emails are sent. Use one of the demo accounts.';
+    case 'demo_not_ready':
+      return 'The demo data is being reset. Try again in a minute.';
     case 'invalid_request':
       return 'Check the details and try again.';
     default:
@@ -30,9 +35,68 @@ function message(err: unknown): string {
   }
 }
 
+const DEMO_ACCOUNTS: { role: DemoRole; label: string; about: string }[] = [
+  { role: 'buyer', label: 'Try as buyer', about: 'Order something and pay with test money.' },
+  { role: 'seller', label: 'Try as seller', about: 'See listings, sales and earnings.' },
+  { role: 'admin', label: 'Try as admin', about: 'Settle disputes and review reports.' },
+];
+
+/** A public demo: pick an account, no code needed. */
+function DemoAccounts() {
+  const { api, signIn } = useAuth();
+  const navigate = useNavigate();
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  async function enter(role: DemoRole) {
+    setBusy(true);
+    setError('');
+    try {
+      signIn(await api.demoLogin(role));
+      void navigate('/', { replace: true });
+    } catch (err) {
+      setError(message(err));
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="mb-8 border-b-2 border-dashed border-edge pb-8">
+      <h1 className="condensed text-4xl leading-none font-extrabold">Try the demo</h1>
+      <p className="mt-2 text-[15px] text-muted">
+        Pick an account to look around. Everyone shares these three, so others may see what you do.
+      </p>
+      <ul className="mt-5 space-y-4">
+        {DEMO_ACCOUNTS.map(({ role, label, about }) => (
+          <li key={role}>
+            <Button
+              variant="accent"
+              className="w-full"
+              disabled={busy}
+              aria-describedby={`demo-${role}`}
+              onClick={() => void enter(role)}
+            >
+              {label}
+            </Button>
+            <p id={`demo-${role}`} className="mt-1 text-sm text-muted">
+              {about}
+            </p>
+          </li>
+        ))}
+      </ul>
+      {error ? (
+        <div className="mt-5">
+          <FormError>{error}</FormError>
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
 export function LoginPage() {
   const { api, signIn } = useAuth();
   const navigate = useNavigate();
+  const demo = useDemoMode();
 
   const [step, setStep] = useState<'email' | 'code'>('email');
   const [email, setEmail] = useState('');
@@ -86,9 +150,22 @@ export function LoginPage() {
   return (
     <div className="mx-auto w-full max-w-md py-6 sm:py-16">
       <Pinned index={2} className="px-5 py-8 sm:px-8">
+        {demo ? <DemoAccounts /> : null}
         {step === 'email' ? (
           <form onSubmit={sendCode} className="space-y-5" noValidate>
-            <h1 className="condensed text-4xl leading-none font-extrabold">Sign in</h1>
+            {demo ? (
+              <div>
+                <h2 className="condensed text-2xl leading-none font-extrabold">
+                  Sign in with email
+                </h2>
+                <p className="mt-2 text-[15px] text-muted">
+                  Off in this demo: no emails are sent. In the real app, students sign in here with
+                  a 6-digit code sent to their college email.
+                </p>
+              </div>
+            ) : (
+              <h1 className="condensed text-4xl leading-none font-extrabold">Sign in</h1>
+            )}
             <Field
               label="College email"
               type="email"
@@ -97,7 +174,8 @@ export function LoginPage() {
               inputMode="email"
               required
               placeholder="you@college.edu"
-              hint="We email you a 6-digit code. No password needed."
+              hint={demo ? undefined : 'We email you a 6-digit code. No password needed.'}
+              disabled={demo}
               value={email}
               onChange={(e) => setEmail(e.target.value)}
             />
@@ -105,7 +183,7 @@ export function LoginPage() {
             <Button
               type="submit"
               variant="accent"
-              disabled={busy || email.trim() === ''}
+              disabled={demo || busy || email.trim() === ''}
               className="w-full"
             >
               {busy ? 'Sending…' : 'Email me a code'}

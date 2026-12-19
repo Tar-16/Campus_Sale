@@ -17,6 +17,17 @@ money is still held, and an admin decides.
 > and webhook code is written for a real provider, and Razorpay is planned behind
 > the same interface ([ADR 0002](docs/adr/0002-payments-and-escrow.md)).
 
+## Live demo
+
+**https://YOUR-APP.vercel.app** (placeholder: not deployed yet)
+
+Pick "Try as buyer", "Try as seller" or "Try as admin"; no sign-up or email needed.
+**The first load can take about a minute**, because the API is on a free host that
+sleeps when nobody is using it. Payments are test payments, everyone shares the
+same three accounts, and the data is reset from time to time.
+
+To host your own: [docs/DEPLOY.md](docs/DEPLOY.md).
+
 ## Tour
 
 One sale from search to payout, as both people see it.
@@ -245,7 +256,8 @@ npm run db:generate
 ```
 
 Create the tables and fill them with demo data. **This erases the local database**,
-and it refuses to run unless `DATABASE_URL` points at localhost:
+and it refuses to run unless `DATABASE_URL` points at localhost
+(or `ALLOW_REMOTE_RESET=true` says otherwise, for [a hosted demo](docs/DEPLOY.md)):
 
 ```bash
 npm run demo:reset
@@ -285,8 +297,8 @@ use `npm run db:migrate -w @campus-sale/api`.
 
 | Suite      | Tests | Covers                                                                                                                           |
 | ---------- | ----- | -------------------------------------------------------------------------------------------------------------------------------- |
-| API        | 543   | Every legal and illegal transition, payments, auth, chat, moderation, malformed input on every route, database invariants, races |
-| Web        | 128   | Pages and components against a stubbed API                                                                                       |
+| API        | 592   | Every legal and illegal transition, payments, auth, chat, moderation, malformed input on every route, database invariants, races |
+| Web        | 139   | Pages and components against a stubbed API                                                                                       |
 | End to end | 5     | A full escrow sale in two browsers; every page at 375px, checked for overflow and with axe; portrait photos                      |
 
 ```bash
@@ -320,8 +332,8 @@ checks.
 The main gaps:
 
 - Real payments and payouts (Razorpay)
-- A deployed version
-- Cloud image storage and a real email provider
+- Cloud image storage (uploads to the hosted demo are lost when its API restarts)
+- A real email provider
 - More than one API instance: live chat updates stay inside one process
 - Load testing, structured logs and metrics
 

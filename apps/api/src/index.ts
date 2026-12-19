@@ -5,12 +5,13 @@ import { ChatService } from './chat/service.js';
 import { attachChatSocket } from './chat/socket.js';
 import { loadConfig } from './config.js';
 import { createDb } from './db.js';
-import { SmtpEmailSender } from './email/sender.js';
+import { DisabledEmailSender, SmtpEmailSender } from './email/sender.js';
 import { RedisRateLimitStore } from './lib/rateLimit.js';
 import { startOrderJobs } from './orders/queue.js';
 import { HttpWebhookDispatcher, MockGateway } from './payments/mock/gateway.js';
 import { createPaymentProvider } from './payments/provider.js';
 import { PaymentService } from './payments/service.js';
+import { WithDemoPhotos } from './storage/demoPhotos.js';
 import { LocalDiskStorage } from './storage/localDisk.js';
 
 // Fails fast with a readable message if the environment is misconfigured.
@@ -57,13 +58,16 @@ const mockGateway =
     : undefined;
 
 const rateLimitStore = new RedisRateLimitStore(redis);
-const storage = new LocalDiskStorage(uploadsDir, `${config.apiPublicUrl}${UPLOADS_URL_PREFIX}`);
+const storage = new WithDemoPhotos(
+  new LocalDiskStorage(uploadsDir, `${config.apiPublicUrl}${UPLOADS_URL_PREFIX}`),
+  config.webOrigin,
+);
 const chat = new ChatService({ db, config, rateLimitStore, storage });
 
 const app = createApp({
   config,
   db,
-  emailSender: new SmtpEmailSender(config.smtp),
+  emailSender: config.demoMode ? new DisabledEmailSender() : new SmtpEmailSender(config.smtp),
   rateLimitStore,
   storage,
   orderScheduler: orderJobs.scheduler,

@@ -36,8 +36,10 @@
 // =============================================================================
 
 generator client {
-  provider = "prisma-client"
-  output   = "../src/generated/prisma"
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  // The built API runs on plain Node, which needs the extension in every import.
+  importFileExtension = "js"
 }
 
 datasource db {

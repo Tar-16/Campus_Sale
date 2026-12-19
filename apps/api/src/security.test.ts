@@ -263,14 +263,16 @@ describe('input validation on every route', () => {
     errors.mockRestore();
   }, 120_000);
 
-  it('needs a session everywhere except login, health and webhooks', async () => {
+  it('needs a session everywhere except login, health, config and webhooks', async () => {
     const open = listRoutes(ctx.app).filter(
-      ({ path }) => path === '/health' || path === '/webhooks/payments' || path.startsWith('/auth'),
+      ({ path }) =>
+        ['/health', '/config', '/webhooks/payments'].includes(path) || path.startsWith('/auth'),
     );
     const isOpen = new Set(open.map((r) => `${r.method} ${r.path}`));
     expect(isOpen).toEqual(
       new Set([
         'get /health',
+        'get /config',
         'post /webhooks/payments',
         'post /auth/request-otp',
         'post /auth/verify-otp',

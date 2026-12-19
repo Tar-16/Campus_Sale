@@ -30,11 +30,13 @@ export default defineConfig({
   projects: [{ name: 'chromium', use: devices['Desktop Chrome'] }],
   webServer: [
     {
-      // Creates the database if needed, fills it with the demo data, then serves it.
+      // Creates the database if needed, fills it with the demo data, then serves it
+      // with the compiled API, the one a host runs.
       command: [
         `npx tsx "${path('./prepareDatabase.ts')}"`,
         'npx tsx src/scripts/demo/reset.ts',
-        'npx tsx src/index.ts',
+        'npm run build',
+        'node dist/src/index.js',
       ].join(' && '),
       cwd: path('../api'),
       url: `${API_URL}/health`,
@@ -43,6 +45,7 @@ export default defineConfig({
       gracefulShutdown: { signal: 'SIGTERM', timeout: 5_000 },
       env: {
         NODE_ENV: 'development',
+        DEMO_MODE: 'false',
         DATABASE_URL,
         REDIS_URL: process.env.E2E_REDIS_URL ?? 'redis://localhost:6379/1',
         API_PORT: '4100',

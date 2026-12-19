@@ -95,6 +95,13 @@ these phases implement are in [order-state-machine.md](order-state-machine.md).
 - [x] The whole web app restyled as a campus noticeboard: new colours, type, header, listing
       cards, order page and toasts. Visual only, with no API or data changes (#8).
 
+## Phase: Deployment
+
+- [x] Ready to host on Neon, Render and Vercel: demo mode with one-click sign-in, demo photos
+      served by the web app, `render.yaml`, `vercel.ts`, a guarded remote `demo:reset` and
+      [DEPLOY.md](DEPLOY.md).
+- [ ] Deploy it and put the URL in the README.
+
 ## Skipped or only partly done
 
 Ticked above, but worth being plain about:
@@ -102,7 +109,7 @@ Ticked above, but worth being plain about:
 - **The accessibility check is automated only.** axe finds a part of the problems; nobody has
   gone through the app with a screen reader.
 - **One `npm audit` advisory is open**, in the Prisma CLI's dependencies.
-- **Payments and payouts are simulated**, and nothing is deployed.
+- **Payments and payouts are simulated**, and nothing is deployed yet.
 
 The accessibility pass aside, these are tracked in [DEFERRED.md](DEFERRED.md), along
 with everything cut from the original scope.
