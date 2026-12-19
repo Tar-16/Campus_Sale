@@ -61,7 +61,8 @@ export function ListingCard({ listing, index = 0 }: { listing: ListingSummary; i
   const { seller } = listing;
   return (
     <Pinned index={index} lifts className="flex h-full flex-col p-3.5 pb-4.5">
-      <div className="aspect-4/3">
+      {/* min-h-0: as a flex item the frame would otherwise grow to fit a portrait photo. */}
+      <div className="aspect-4/3 min-h-0">
         <CoverImage url={listing.coverImageUrl} />
       </div>
       <PriceSticker index={index}>{formatPrice(listing.pricePaise)}</PriceSticker>
