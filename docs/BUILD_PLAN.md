@@ -99,7 +99,6 @@ these phases implement are in [order-state-machine.md](order-state-machine.md).
 
 Ticked above, but worth being plain about:
 
-- **The demo video** is a placeholder in the README.
 - **The accessibility check is automated only.** axe finds a part of the problems; nobody has
   gone through the app with a screen reader.
 - **One `npm audit` advisory is open**, in the Prisma CLI's dependencies.
