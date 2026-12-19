@@ -17,8 +17,6 @@ money is still held, and an admin decides.
 > and webhook code is written for a real provider, and Razorpay is planned behind
 > the same interface ([ADR 0002](docs/adr/0002-payments-and-escrow.md)).
 
-**Demo video:** _link to add_
-
 ## Tour
 
 One sale from search to payout, as both people see it.
