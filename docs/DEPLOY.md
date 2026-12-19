@@ -64,16 +64,19 @@ point `REDIS_URL` at it.
 1. **Add New… > Project**, then **Import** this repository.
 2. Set **Root Directory** to `apps/web`. Leave the framework and build settings alone:
    [vercel.ts](../apps/web/vercel.ts) has them.
-3. Under **Environment Variables**, add one:
+3. No environment variables are needed if the API's URL from step 2 is
+   `https://campus-sale-api.onrender.com`, which `vercel.ts` uses by default. If Render gave yours
+   another name, add it under **Environment Variables**:
 
    | Variable | Value |
    | --- | --- |
-   | `API_ORIGIN` | the API's URL from step 2, `https://campus-sale-api.onrender.com` |
+   | `API_ORIGIN` (optional) | the API's URL from step 2 |
 
 4. **Deploy**, then copy the production domain, such as `https://campus-sale.vercel.app`.
 
-It is `vercel.ts` and not `vercel.json` because a `vercel.json` cannot use an environment variable
-in a rewrite. `API_ORIGIN` is read at build time: after changing it, redeploy.
+`API_ORIGIN` is read at build time: after changing it, redeploy. The default is written out in
+`vercel.ts` because the import screen reads that file before the project has any variables. To
+change the default itself, change both places it appears there.
 
 ## 4. Render again: the web app's address
 
@@ -157,9 +160,9 @@ sync puts the file's value back.
 
 | Variable | Example | What it does |
 | --- | --- | --- |
-| `API_ORIGIN` | `https://campus-sale-api.onrender.com` | Where `/api/*` is forwarded and the chat socket connects. The build fails without it |
+| `API_ORIGIN` | `https://other-api.onrender.com` | Optional. Where `/api/*` is forwarded and the chat socket connects, instead of `https://campus-sale-api.onrender.com` |
 
-`vercel.ts` derives `VITE_API_URL` (`/api`) and `VITE_SOCKET_URL` from it.
+`vercel.ts` sets `VITE_API_URL` (`/api`) and `VITE_SOCKET_URL` for the build.
 
 ### Loading the demo data (your machine)
 
@@ -196,6 +199,6 @@ API starts, before it takes traffic; if one fails, Render keeps the old version 
 | Signed out after every reload | `COOKIE_PATH` is not `/api/auth` |
 | No "Try as" buttons | `DEMO_MODE` is not `true`, or the API is down: open `<web>/api/config` |
 | Photos missing | `WEB_ORIGIN` is not the web app's URL (step 4) |
-| Chat needs a reload | `API_ORIGIN` is wrong, or changed without a redeploy on Vercel |
+| Chat needs a reload | The API has another URL and `API_ORIGIN` is not set to it, or it changed without a redeploy on Vercel |
 | The API stops at start with "Invalid environment configuration" | The log names the variable |
 | "Too many requests" for everyone | `TRUST_PROXY` is too low (step 6) |
