@@ -17,7 +17,13 @@ export default tseslint.config(
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
-    files: ['apps/api/**/*.ts', 'apps/e2e/**/*.ts', '*.config.ts', 'apps/*/*.config.ts'],
+    files: [
+      'apps/api/**/*.ts',
+      'apps/e2e/**/*.ts',
+      '*.config.ts',
+      'apps/*/*.config.ts',
+      'apps/web/vercel.ts',
+    ],
     languageOptions: { globals: globals.node },
   },
   {

@@ -2,7 +2,7 @@
 
 The demo listings use these photographs from [Unsplash](https://unsplash.com), under the
 [Unsplash License](https://unsplash.com/license) (free to use and modify, no permission needed).
-The files are in `apps/api/src/scripts/assets/`, resized to 1200px wide and saved as JPEG; some
+The files are in `apps/web/public/demo/`, resized to 1200px wide and saved as JPEG; some
 tall or square photos are also cropped to 4:3.
 
 They are illustrations: the photo shows the kind of item in the listing, not that exact brand or

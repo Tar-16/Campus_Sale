@@ -22,6 +22,8 @@ export class ModerationService {
   constructor(
     private readonly db: Db,
     private readonly sessions: SessionService,
+    /** Accounts that cannot be banned: the shared ones of a public demo. */
+    private readonly protectedEmails: readonly string[] = [],
   ) {}
 
   /** Closes every open report about a target, as acted on by `adminId`. */
@@ -56,6 +58,7 @@ export class ModerationService {
     const user = await this.db.user.findUnique({ where: { id: userId } });
     if (!user) throw notFound('user_not_found');
     if (user.role === 'ADMIN') throw conflict('cannot_ban_admin');
+    if (this.protectedEmails.includes(user.email)) throw conflict('cannot_ban_demo_account');
 
     await this.db.user.update({
       where: { id: userId },

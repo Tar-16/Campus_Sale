@@ -9,7 +9,7 @@ const PORTRAIT =
 
 /** The height of each loaded listing photo, as a share of its width. */
 async function photoShapes(page: Page) {
-  const photos = page.locator('main img[src*="/uploads/"]');
+  const photos = page.locator('main img[src*="/demo/"]');
   await expect(photos.first()).toBeVisible();
   return photos.evaluateAll((all) =>
     Promise.all(
@@ -24,7 +24,7 @@ async function photoShapes(page: Page) {
 }
 
 test('portrait photos are cropped to the frame', async ({ page }) => {
-  await page.route('**/uploads/**', (route) =>
+  await page.route('**/demo/**', (route) =>
     route.fulfill({ contentType: 'image/svg+xml', body: PORTRAIT }),
   );
   await signIn(page, 'ishita@e2e.example.edu');

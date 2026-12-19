@@ -52,9 +52,21 @@ const secret = (name: string, min: number) =>
       `${name} is still the placeholder from .env.example`,
     );
 
+/**
+ * An on/off variable: exactly "true" or "false" (empty counts as not set).
+ * Anything else stops the API from starting: "1" or "TRUE" quietly meaning "off",
+ * or worse "on", is not something to find out in production.
+ */
+const flag = z
+  .enum(['true', 'false', ''])
+  .optional()
+  .transform((v) => (v ? v === 'true' : undefined));
+
 const schema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
-  API_PORT: z.coerce.number().int().positive().default(4000),
+  API_PORT: z.coerce.number().int().positive().optional(),
+  // Set by hosts such as Render. API_PORT wins if both are set.
+  PORT: z.coerce.number().int().positive().optional(),
   DATABASE_URL: z.string().min(1),
   REDIS_URL: z.string().min(1).default('redis://localhost:6379'),
 
@@ -65,7 +77,25 @@ const schema = z.object({
   // The API's own public base URL. Image URLs are absolute because the web app
   // is served from a different origin, so a relative /uploads path would resolve
   // against the web app and 404.
-  API_PUBLIC_URL: z.string().url().default('http://localhost:4000'),
+  API_PUBLIC_URL: z.string().url().optional(),
+  // Render sets this to the service's public URL; used when API_PUBLIC_URL is not set.
+  RENDER_EXTERNAL_URL: z.string().url().optional(),
+
+  // The refresh cookie. Secure is on in production unless this says otherwise;
+  // Safari refuses Secure cookies on http://localhost.
+  COOKIE_SECURE: flag,
+  // The path the BROWSER sees for the auth routes. It is /api/auth when the web
+  // app's host proxies /api/* here; with the wrong path the cookie is never sent
+  // back, and every reload signs the user out.
+  COOKIE_PATH: z
+    .string()
+    .regex(/^\/[\w\-./]*$/, 'COOKIE_PATH must be a path that starts with /')
+    .default('/auth'),
+
+  // A public demo: one-click sign-in as the seeded buyer, seller and ADMIN, with
+  // no code to enter. Anyone who can open the site is then an admin, so it must
+  // never be on where real people have accounts.
+  DEMO_MODE: flag,
 
   // Only emails at these domains may sign in, e.g. "college.edu,cs.college.edu".
   ALLOWED_EMAIL_DOMAINS: z
@@ -156,6 +186,8 @@ export interface Config {
   /** Passed to Express as `trust proxy`: false, a hop count, or proxy addresses. */
   trustProxy: false | number | string[];
   apiPublicUrl: string;
+  /** One-click sign-in to the seeded accounts, and no emails. See auth/demo.ts. */
+  demoMode: boolean;
   allowedEmailDomains: string[];
   otp: { ttlMinutes: number; maxAttempts: number; resendCooldownSeconds: number };
   jwt: { secret: string; accessTtlMinutes: number };
@@ -170,11 +202,8 @@ export interface Config {
   escrow: { handoverMaxAttempts: number };
   cookie: {
     name: string;
-    /**
-     * Secure is on ONLY in production. Safari refuses Secure cookies on
-     * http://localhost, which would break local login. Controlled by NODE_ENV.
-     */
     secure: boolean;
+    path: string;
     sameSite: 'lax';
   };
   rateLimit: { windowSeconds: number; maxRequests: number };
@@ -206,14 +235,18 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
   const e = parsed.data;
   return {
     env: e.NODE_ENV,
-    port: e.API_PORT,
+    port: e.API_PORT ?? e.PORT ?? 4000,
     databaseUrl: e.DATABASE_URL,
     redisUrl: e.REDIS_URL,
     // Just the origin: browsers send it without a path, so a trailing slash in
     // the env would otherwise fail every CORS check.
     webOrigin: new URL(e.WEB_ORIGIN).origin,
     trustProxy: e.TRUST_PROXY,
-    apiPublicUrl: e.API_PUBLIC_URL.replace(/\/+$/, ''),
+    apiPublicUrl: (e.API_PUBLIC_URL ?? e.RENDER_EXTERNAL_URL ?? 'http://localhost:4000').replace(
+      /\/+$/,
+      '',
+    ),
+    demoMode: e.DEMO_MODE ?? false,
     allowedEmailDomains: e.ALLOWED_EMAIL_DOMAINS,
     otp: {
       ttlMinutes: e.OTP_TTL_MINUTES,
@@ -230,7 +263,12 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
       platformFeeBps: e.PLATFORM_FEE_BPS,
     },
     escrow: { handoverMaxAttempts: e.HANDOVER_MAX_ATTEMPTS },
-    cookie: { name: 'refresh_token', secure: e.NODE_ENV === 'production', sameSite: 'lax' },
+    cookie: {
+      name: 'refresh_token',
+      secure: e.COOKIE_SECURE ?? e.NODE_ENV === 'production',
+      sameSite: 'lax',
+      path: e.COOKIE_PATH,
+    },
     rateLimit: {
       windowSeconds: e.RATE_LIMIT_WINDOW_SECONDS,
       maxRequests: e.RATE_LIMIT_MAX_REQUESTS,

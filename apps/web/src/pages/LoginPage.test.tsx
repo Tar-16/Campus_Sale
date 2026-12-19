@@ -1,17 +1,24 @@
+import { QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
+import { DemoBanner } from '../components/DemoBanner';
 import { ApiClient, ApiError, type PublicUser } from '../lib/api';
 import { AuthProvider } from '../lib/auth';
+import { createQueryClient } from '../lib/queryClient';
 import { LoginPage } from './LoginPage';
 
 const user: PublicUser = { id: 'u1', email: 'asha@college.edu', name: 'Asha Rao', role: 'STUDENT' };
 
 /** A client whose auth calls are stubbed; refresh fails so the app starts signed out. */
-function stubClient(overrides: Partial<Record<'requestOtp' | 'verifyOtp', unknown>> = {}) {
+function stubClient(
+  overrides: Partial<Record<'requestOtp' | 'verifyOtp', unknown>> = {},
+  demoMode = false,
+) {
   const api = new ApiClient({ baseUrl: 'http://api.test', fetchImpl: vi.fn() });
   vi.spyOn(api, 'refresh').mockResolvedValue(null);
+  vi.spyOn(api, 'config').mockResolvedValue({ demoMode });
   const requestOtp = vi.fn().mockResolvedValue({ ok: true });
   const verifyOtp = vi.fn().mockResolvedValue({ accessToken: 'tok', user });
   vi.spyOn(api, 'requestOtp').mockImplementation(
@@ -25,11 +32,14 @@ function stubClient(overrides: Partial<Record<'requestOtp' | 'verifyOtp', unknow
 
 function renderLogin(api: ApiClient) {
   return render(
-    <AuthProvider api={api}>
-      <MemoryRouter initialEntries={['/login']}>
-        <LoginPage />
-      </MemoryRouter>
-    </AuthProvider>,
+    <QueryClientProvider client={createQueryClient({ gcTime: 0 })}>
+      <AuthProvider api={api}>
+        <DemoBanner />
+        <MemoryRouter initialEntries={['/login']}>
+          <LoginPage />
+        </MemoryRouter>
+      </AuthProvider>
+    </QueryClientProvider>,
   );
 }
 
@@ -117,5 +127,53 @@ describe('LoginPage', () => {
     await u.type(screen.getByLabelText(/college email/i), 'asha@college.edu');
     await u.click(screen.getByRole('button', { name: /email me a code/i }));
     expect((await screen.findByRole('alert')).textContent).toMatch(/42s/);
+  });
+});
+
+describe('LoginPage in demo mode', () => {
+  it.each(['buyer', 'seller', 'admin'] as const)(
+    'signs in as the %s in one click',
+    async (role) => {
+      const u = userEvent.setup();
+      const { api, requestOtp } = stubClient({}, true);
+      const demoLogin = vi
+        .spyOn(api, 'demoLogin')
+        .mockResolvedValue({ accessToken: 'demo-token', user });
+      renderLogin(api);
+
+      await u.click(await screen.findByRole('button', { name: `Try as ${role}` }));
+      await waitFor(() => expect(api.getAccessToken()).toBe('demo-token'));
+      expect(demoLogin).toHaveBeenCalledExactlyOnceWith(role);
+      expect(requestOtp).not.toHaveBeenCalled();
+    },
+  );
+
+  it('shows the banner, and explains why the email form is off', async () => {
+    renderLogin(stubClient({}, true).api);
+    expect(await screen.findByText('Demo · test payments only · data resets')).toBeTruthy();
+    expect(screen.getByText(/no emails are sent/i)).toBeTruthy();
+    expect(screen.getByLabelText<HTMLInputElement>(/college email/i).disabled).toBe(true);
+    expect(
+      screen.getByRole<HTMLButtonElement>('button', { name: /email me a code/i }).disabled,
+    ).toBe(true);
+  });
+
+  it('says so when the demo accounts are missing', async () => {
+    const u = userEvent.setup();
+    const { api } = stubClient({}, true);
+    vi.spyOn(api, 'demoLogin').mockRejectedValue(new ApiError(503, 'demo_not_ready'));
+    renderLogin(api);
+    await u.click(await screen.findByRole('button', { name: 'Try as admin' }));
+    expect((await screen.findByRole('alert')).textContent).toMatch(/being reset/);
+  });
+
+  it('shows none of it when the API is not a demo', async () => {
+    const { api } = stubClient();
+    renderLogin(api);
+    await waitFor(() => expect(api.config).toHaveBeenCalled());
+    await Promise.resolve();
+    expect(screen.queryByRole('button', { name: /try as/i })).toBeNull();
+    expect(screen.queryByText(/test payments only/i)).toBeNull();
+    expect(screen.getByLabelText<HTMLInputElement>(/college email/i).disabled).toBe(false);
   });
 });

@@ -14,6 +14,7 @@ import {
   SectionTitle,
   TextLink,
 } from '../components/ui';
+import { ApiError } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { formatAge } from '../lib/listings';
 import { type AdminReport, REPORT_REASONS } from '../lib/trust';
@@ -94,7 +95,13 @@ function ReportCard({ report, index }: { report: AdminReport; index: number }) {
             onChange={(e) => setNote(e.target.value)}
           />
         </div>
-        <FormError>{act.isError ? 'That did not work. Try again.' : null}</FormError>
+        <FormError>
+          {act.isError
+            ? act.error instanceof ApiError && act.error.code === 'cannot_ban_demo_account'
+              ? 'Everyone shares this demo account, so it cannot be banned.'
+              : 'That did not work. Try again.'
+            : null}
+        </FormError>
         <div className="mt-4 flex flex-wrap gap-2.5">
           {report.listing ? (
             report.listing.hidden ? (

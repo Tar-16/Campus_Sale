@@ -87,6 +87,9 @@ Tick an item off when it is done, and add a short note or link to the commit.
 
 - [ ] **Cloud image storage**
   - *One-day build:* images stored on local disk behind `StorageProvider`.
+  - *On the hosted demo:* Render's free plan wipes that disk on every deploy, restart and sleep,
+    so new uploads disappear and leave broken images. The seeded photos are static files of the
+    web app and are not affected.
   - *To do:* a Cloudinary or S3-compatible implementation with signed uploads and resizing.
 
 - [ ] **Real email provider**
@@ -100,7 +103,15 @@ Tick an item off when it is done, and add a short note or link to the commit.
   - *To do:* structured request logs with request IDs (for example pino), basic metrics such as request latency and job failures, and a health check endpoint for each dependency.
 
 - [ ] **Deployment**
-  - *To do:* deploy the API, web app, Postgres and Redis to a free or cheap host, set `TRUST_PROXY` to match the host's proxy (supported since the Polish phase, off by default) so the rate limiter sees real client addresses, and put the live demo URL with a demo account in the README.
+  - *Status:* prepared, not deployed. [DEPLOY.md](DEPLOY.md) has the steps for Neon, Render and
+    Vercel; `DEMO_MODE` signs visitors in without email.
+  - *To do:* follow it, check `TRUST_PROXY` against the real proxies (step 6), and put the URL in
+    the README.
+
+- [ ] **Scheduled demo resets**
+  - *Current:* the banner says "data resets", but someone has to run `npm run demo:reset`.
+  - *To do:* run it on a schedule (for example a nightly GitHub Actions workflow with the
+    database URL as a secret).
 
 - [ ] **Rate limiter behaviour when Redis is down**
   - *Current:* fails open (OTP limits are still enforced in Postgres).

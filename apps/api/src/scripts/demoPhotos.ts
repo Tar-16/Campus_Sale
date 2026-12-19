@@ -7,8 +7,11 @@ import { fileURLToPath } from 'node:url';
 const MODES = ['real', 'generated'] as const;
 export type DemoPhotos = (typeof MODES)[number];
 
-/** Photographs bundled with the repo. Sources and photographers: docs/CREDITS.md. */
-export const DEMO_PHOTO_DIR = fileURLToPath(new URL('./assets/', import.meta.url));
+/**
+ * The photographs: static files of the web app, served at /demo/<file> (see
+ * storage/demoPhotos.ts). Sources and photographers: docs/CREDITS.md.
+ */
+export const DEMO_PHOTO_DIR = fileURLToPath(new URL('../../../web/public/demo/', import.meta.url));
 
 /** `real` (the default) uses the photographs, `generated` the plain coloured tiles. */
 export function demoPhotosFromEnv(env: NodeJS.ProcessEnv = process.env): DemoPhotos {

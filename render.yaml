@@ -1,0 +1,63 @@
+# Render Blueprint: the API (with its BullMQ worker and Socket.IO in the same
+# process) and Redis. Postgres is on Neon and the web app on Vercel.
+# Step by step, with every variable explained: docs/DEPLOY.md
+
+services:
+  - type: web
+    name: campus-sale-api
+    runtime: node
+    plan: free
+    region: singapore
+    branch: main
+    # Deploy a commit only once GitHub Actions has passed on it.
+    autoDeployTrigger: checksPass
+    # Dev dependencies too: the build needs TypeScript, and the start command the Prisma CLI.
+    buildCommand: npm ci --include=dev && npm run db:generate && npm run build -w @campus-sale/api
+    # Applies new migrations, then starts. (preDeployCommand is for paid plans.)
+    startCommand: npm run start:prod -w @campus-sale/api
+    healthCheckPath: /health
+    envVars:
+      # Asked for when the Blueprint is created; change them later under Environment.
+      - key: DATABASE_URL
+        sync: false
+      - key: WEB_ORIGIN
+        sync: false
+
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: campus-sale-redis
+          property: connectionString
+      - key: JWT_SECRET
+        generateValue: true
+      - key: AUTH_HASH_SECRET
+        generateValue: true
+      - key: MOCK_WEBHOOK_SECRET
+        generateValue: true
+
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: '22'
+      - key: DEMO_MODE
+        value: 'true'
+      # The demo accounts are at this domain. demo:reset must use the same one.
+      - key: ALLOWED_EMAIL_DOMAINS
+        value: example.edu
+      # Vercel serves the API under /api, so that is the path the browser sees.
+      - key: COOKIE_PATH
+        value: /api/auth
+      - key: COOKIE_SECURE
+        value: 'true'
+      # Vercel, then Render's own proxies. How to check it: docs/DEPLOY.md
+      - key: TRUST_PROXY
+        value: '4'
+
+  - type: keyvalue
+    name: campus-sale-redis
+    plan: free
+    region: singapore
+    # BullMQ's jobs must never be evicted.
+    maxmemoryPolicy: noeviction
+    # Reachable only from the API, over Render's private network.
+    ipAllowList: []

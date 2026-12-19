@@ -1,6 +1,7 @@
 import { resolve } from 'node:path';
 import { loadConfig } from '../config.js';
 import { createDb, type Db } from '../db.js';
+import { WithDemoPhotos } from '../storage/demoPhotos.js';
 import { LocalDiskStorage } from '../storage/localDisk.js';
 import type { StorageProvider } from '../storage/provider.js';
 import { SEED_USERS, insertCatalogue } from './catalogue.js';
@@ -23,9 +24,12 @@ async function main() {
   const config = loadConfig();
   const photos = demoPhotosFromEnv();
   const db = createDb(config.databaseUrl);
-  const storage = new LocalDiskStorage(
-    resolve(process.cwd(), config.uploads.dir),
-    `${config.apiPublicUrl}/uploads`,
+  const storage = new WithDemoPhotos(
+    new LocalDiskStorage(
+      resolve(process.cwd(), config.uploads.dir),
+      `${config.apiPublicUrl}/uploads`,
+    ),
+    config.webOrigin,
   );
 
   const domain = config.allowedEmailDomains[0]!;

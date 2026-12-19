@@ -1,5 +1,6 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { DEMO_PHOTO_PREFIX } from '../storage/demoPhotos.js';
 import { createTestApp, createTestDb } from '../test/helpers.js';
 import { LISTINGS, insertCatalogue } from './catalogue.js';
 import { DEMO_PHOTO_DIR, demoPhotosFromEnv, readDemoPhoto } from './demoPhotos.js';
@@ -49,23 +50,29 @@ describe('insertCatalogue', () => {
   afterEach(() => close());
 
   async function seed(photos: 'real' | 'generated') {
-    const { config, storage } = createTestApp(db);
+    const { config, storage, uploads } = createTestApp(db);
     await insertCatalogue(db, storage, config.allowedEmailDomains[0]!, photos);
     const images = await db.listingImage.findMany();
     const bare = await db.listing.count({ where: { images: { none: {} } } });
-    return { images, bare };
+    return { images, bare, storage, uploads };
   }
 
-  it('stores the photographs, and leaves a few listings without one', async () => {
-    const { images, bare } = await seed('real');
+  it('points at the web app’s photographs, and leaves a few listings without one', async () => {
+    const { images, bare, storage, uploads } = await seed('real');
     expect(images).toHaveLength(withPhoto.length);
+    expect(uploads.objects.size).toBe(0);
+    expect(images.map((i) => storage.publicUrl(i.storageKey)).sort()).toEqual(
+      withPhoto.map((l) => `http://localhost:5173/demo/${l.photo}`).sort(),
+    );
     expect(images.every((i) => i.mimeType === 'image/jpeg')).toBe(true);
     expect(bare).toBe(LISTINGS.length - withPhoto.length);
     expect(bare).toBeGreaterThanOrEqual(3);
   });
 
   it('draws the coloured tiles instead when asked', async () => {
-    const { images, bare } = await seed('generated');
+    const { images, bare, uploads } = await seed('generated');
+    expect(uploads.objects.size).toBe(images.length);
+    expect(images.some((i) => i.storageKey.startsWith(DEMO_PHOTO_PREFIX))).toBe(false);
     expect(images).toHaveLength(LISTINGS.reduce((n, l) => n + (l.images ?? 0), 0));
     expect(images.every((i) => i.mimeType === 'image/png')).toBe(true);
     expect(bare).toBe(LISTINGS.filter((l) => !l.images).length);

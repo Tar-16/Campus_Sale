@@ -34,6 +34,9 @@ export interface PublicUser {
   role: 'STUDENT' | 'ADMIN';
 }
 
+/** The seeded accounts a public demo lets anyone use. */
+export type DemoRole = 'buyer' | 'seller' | 'admin';
+
 /** A failure the API reported, carrying its stable machine-readable code. */
 export class ApiError extends Error {
   constructor(
@@ -222,6 +225,19 @@ export class ApiClient {
   }
 
   // --- Auth endpoints --------------------------------------------------------
+
+  /** Public settings, readable before signing in. */
+  config() {
+    return this.request<{ demoMode: boolean }>('/config');
+  }
+
+  /** Demo mode only: the API has no such route otherwise. */
+  demoLogin(role: DemoRole) {
+    return this.request<{ accessToken: string; user: PublicUser }>('/auth/demo-login', {
+      method: 'POST',
+      json: { role },
+    });
+  }
 
   requestOtp(email: string) {
     return this.request<{ ok: true }>('/auth/request-otp', { method: 'POST', json: { email } });

@@ -3,6 +3,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router';
 import { App } from './App';
+import { DemoBanner } from './components/DemoBanner';
 import { Toaster } from './components/Toaster';
 import './index.css';
 import { AuthProvider } from './lib/auth';
@@ -15,6 +16,7 @@ createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
+        <DemoBanner />
         <RealtimeProvider>
           <BrowserRouter>
             <App />

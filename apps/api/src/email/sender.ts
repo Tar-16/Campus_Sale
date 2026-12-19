@@ -28,6 +28,13 @@ export class SmtpEmailSender implements EmailSender {
   }
 }
 
+/** Demo mode: the API refuses to issue codes, so reaching this is a bug. */
+export class DisabledEmailSender implements EmailSender {
+  async send(): Promise<void> {
+    throw new Error('email is disabled in demo mode');
+  }
+}
+
 /** Test double: remembers what would have been sent. */
 export class MemoryEmailSender implements EmailSender {
   readonly sent: EmailMessage[] = [];

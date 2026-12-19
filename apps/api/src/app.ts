@@ -3,6 +3,7 @@ import cors from 'cors';
 import express, { type ErrorRequestHandler } from 'express';
 import helmet from 'helmet';
 import { ZodError } from 'zod';
+import { demoEmails } from './auth/demo.js';
 import { OtpService } from './auth/otpService.js';
 import { authRouter } from './auth/routes.js';
 import { SessionService } from './auth/sessionService.js';
@@ -98,6 +99,11 @@ export function createApp({
     res.json({ ok: true });
   });
 
+  // What the web app needs to know before anyone signs in.
+  app.get('/config', (_req, res) => {
+    res.json({ demoMode: config.demoMode });
+  });
+
   const otp = new OtpService(db, config, emailSender);
   const sessions = new SessionService(db, config);
   app.use(
@@ -136,7 +142,8 @@ export function createApp({
   app.use(ordersRouter({ config, db, storage, scheduler: orderScheduler, payments }));
   app.use(chatRouter({ config, db, chat }));
   app.use(notificationsRouter({ config, db }));
-  app.use(moderationRouter({ config, db, moderation: new ModerationService(db, sessions) }));
+  const moderation = new ModerationService(db, sessions, demoEmails(config));
+  app.use(moderationRouter({ config, db, moderation }));
   app.use(listingsRouter({ config, db, storage }));
 
   app.use((_req, res) => {
