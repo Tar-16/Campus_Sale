@@ -19,7 +19,7 @@ money is still held, and an admin decides.
 
 ## Live demo
 
-**https://YOUR-APP.vercel.app** (placeholder: not deployed yet)
+**https://campussale-iota.vercel.app**
 
 Pick "Try as buyer", "Try as seller" or "Try as admin"; no sign-up or email needed.
 **The first load can take about a minute**, because the API is on a free host that
